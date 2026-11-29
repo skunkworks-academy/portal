@@ -7,6 +7,8 @@ import "./contactFunctions.js";
 import "./identityBffFunctions.js";
 
 import "./lmsFunctions.js";
+// Learner-owned career application tracking.
+import "./careerApplicationFunctions.js";
 
 // Default-disabled SCIM 2.0 identity provisioning for Microsoft Entra.
 import "./scimFunctions.js";
