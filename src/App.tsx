@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { NotificationBell } from "./NotificationBell";
+import { isJobsPage, selectedPortalAccount } from "./jobs/account";
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { ContactInbox } from "./ContactInbox";
 import { useMsal } from "@azure/msal-react";
 import type { AccountInfo } from "@azure/msal-browser";
 import {
@@ -41,6 +44,8 @@ import type {
 } from "./types";
 
 const PORTAL_URL = "https://portal.skunkworksacademy.com/";
+
+const JobsWorkspace = lazy(() => import("./jobs/JobsWorkspace").then(module => ({ default: module.JobsWorkspace })));
 
 const emptyJob: JobInput = {
   title: "",
@@ -128,17 +133,19 @@ function formatRole(profile: UserProfile | null, selectedRole: PortalRole) {
 }
 
 export function App({ startupNotice = "" }: { startupNotice?: string }) {
-  const { accounts } = useMsal();
-  const accountKey = accounts[0]?.homeAccountId ?? "signed-out";
-  return <><AccountPreferences accountId={accounts[0]?.homeAccountId ?? null} /><PortalContent key={accountKey} startupNotice={startupNotice} /></>;
+  const { accounts, instance } = useMsal();
+  const account = selectedPortalAccount(accounts, instance);
+  return <><AccountPreferences accountId={account?.homeAccountId ?? null} /><PortalContent key={account?.homeAccountId ?? "signed-out"} startupNotice={startupNotice} /></>;
 }
 
 function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
   const { instance, accounts } = useMsal();
-  const account = accounts[0];
+  const account = selectedPortalAccount(accounts, instance);
   const profile = useMemo(() => getProfile(account), [account]);
   const requestedAccountPage = new URLSearchParams(window.location.search).get("account");
   const accountPage = requestedAccountPage === "profile" || requestedAccountPage === "settings" ? requestedAccountPage : null;
+  const jobsPage = isJobsPage();
+  const independentPage = Boolean(accountPage || jobsPage);
   const [selectedRole, setSelectedRole] = useState<PortalRole>(() => {
     const stored = localStorage.getItem("portalRoleOverride");
     return stored === "Instructor" || stored === "Staff" || stored === "Student" ? stored : "Student";
@@ -210,7 +217,7 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
 
   useEffect(() => {
     // Do not request workspace records before a Microsoft session exists.
-    if (!account || accountPage) {
+    if (!account || independentPage) {
       setServices(loadingServices);
       return;
     }
@@ -245,11 +252,11 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
     return () => {
       cancelled = true;
     };
-  }, [account?.homeAccountId, refreshServices, accountPage]);
+  }, [account?.homeAccountId, refreshServices, independentPage]);
 
   useEffect(() => {
     // Account pages load their own profile and write only on explicit Save.
-    if (!auth || !profile || accountPage) return;
+    if (!auth || !profile || independentPage) return;
     let cancelled = false;
     void run(async () => {
       const existingProfile = await portalApi.myProfile(auth);
@@ -281,30 +288,30 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
       );
     });
     return () => { cancelled = true; };
-  }, [account?.homeAccountId, accountPage]);
+  }, [account?.homeAccountId, independentPage]);
 
   useEffect(() => {
-    if (!auth || accountPage || activeRole !== "Student") return;
+    if (!auth || independentPage || activeRole !== "Student") return;
     void run(async () => {
       setRegistrations(await portalApi.myClasses(auth));
     });
-  }, [account?.homeAccountId, activeRole, accountPage]);
+  }, [account?.homeAccountId, activeRole, independentPage]);
 
   useEffect(() => {
-    if (!auth || accountPage || activeRole !== "Instructor") return;
+    if (!auth || independentPage || activeRole !== "Instructor") return;
     void run(async () => {
       setApplications(await portalApi.myApplications(auth));
     });
-  }, [account?.homeAccountId, activeRole, accountPage]);
+  }, [account?.homeAccountId, activeRole, independentPage]);
 
   useEffect(() => {
-    if (!auth || accountPage || !profile?.isAdmin) return;
+    if (!auth || independentPage || !profile?.isAdmin) return;
     void run(async () => {
       const [nextApplications, nextProfiles] = await Promise.all([portalApi.adminApplications(auth), portalApi.adminProfiles(auth)]);
       setAdminApplications(nextApplications);
       setAdminProfiles(nextProfiles);
     });
-  }, [account?.homeAccountId, profile?.isAdmin, accountPage]);
+  }, [account?.homeAccountId, profile?.isAdmin, independentPage]);
 
   async function registerForClass(classId: string) {
     if (!auth) {
@@ -421,6 +428,8 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
         userName?: string;
         workspaceRole?: PortalRole;
         workspaceNavigation?: "sidebar";
+        availableWorkspaces?: PortalRole[];
+        selectWorkspace?: (role: PortalRole) => void;
         profileUrl?: string;
         settingsUrl?: string;
         signInLabel: string;
@@ -436,6 +445,8 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
       userName: profile?.name,
       workspaceRole: profile ? activeRole : undefined,
       workspaceNavigation: profile ? "sidebar" : undefined,
+      availableWorkspaces: profile ? availableRoles : [],
+      selectWorkspace: role => { if (!availableRoles.includes(role)) return; selectRole(role); if (window.location.search) window.location.assign("/"); },
       profileUrl: profile ? new URL("/?account=profile", window.location.origin).href : undefined,
       settingsUrl: profile ? new URL("/?account=settings", window.location.origin).href : undefined,
       signInLabel: "Sign in",
@@ -451,41 +462,27 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
         window.dispatchEvent(new Event("skunkworksacademy:account-change"));
       }
     };
-  }, [activeRole, profile?.name, account?.homeAccountId, instance]);
+  }, [activeRole, profile?.name, account?.homeAccountId, instance, availableRoles.join(",")]);
 
   if (!profile) {
-    return <PortalLanding startupNotice={startupNotice} onSignIn={() => signIn("Student")} />;
+    return <PortalLanding jobs={jobsPage} startupNotice={startupNotice} onSignIn={() => jobsPage ? instance.loginRedirect({ ...loginRequest, redirectStartPage: window.location.origin + "/?workspace=jobs" }) : signIn("Student")} />;
   }
 
-  if (accountPage && auth) return <PortalAccountLayout><AccountPages page={accountPage} auth={auth} profile={profile} activeRole={activeRole} /></PortalAccountLayout>;
+  if (jobsPage && auth) return <Suspense fallback={<main id="main" role="status">Opening your career workspace…</main>}><JobsWorkspace auth={auth} onSignOut={() => void signOut()} /></Suspense>;
+
+  const notifications = auth ? <NotificationBell key={account?.homeAccountId} auth={auth} isStaff={Boolean(profile.isAdmin)} loadEvents={Boolean(availableRoles.includes("Student") && (accountPage || activeRole !== "Student"))} classes={classes} registrations={registrations} /> : null;
+  if (accountPage && auth) return <PortalAccountLayout>{notifications}<AccountPages page={accountPage} auth={auth} profile={profile} activeRole={activeRole} /></PortalAccountLayout>;
+  if (new URLSearchParams(window.location.search).get("inbox") === "contact" && auth) return <PortalAccountLayout>{notifications}<ContactInbox auth={auth} isStaff={Boolean(profile.isAdmin)} /></PortalAccountLayout>;
 
   const requestedAward = new URLSearchParams(window.location.search).get("certificate");
-  if(requestedAward)return <PortalAccountLayout><CertificateWallet courseId={requestedAward} auth={auth} isStaff={Boolean(profile.isAdmin)} onSignOut={()=>void signOut()}/></PortalAccountLayout>;
+  if(requestedAward)return <PortalAccountLayout>{notifications}<CertificateWallet courseId={requestedAward} auth={auth} isStaff={Boolean(profile.isAdmin)} onSignOut={()=>void signOut()}/></PortalAccountLayout>;
 
-  const roleSelector = availableRoles.length > 1 ? (
-    <nav aria-label="Switch Academy workspace" style={{
-      position: "relative", zIndex: 30, display: "flex", flexWrap: "wrap",
-      gap: 8, alignItems: "center", justifyContent: "center",
-      padding: "12px 16px", background: "var(--surface, #101b30)",
-      color: "var(--text-primary, #ffffff)", borderBottom: "1px solid #64748b"
-    }}>
-      <strong style={{ marginRight: 8 }}>Workspace: {profile.isAdmin ? "Administrator" : "Academy"}</strong>
-      {availableRoles.map(role => <button key={role} type="button"
-        aria-pressed={activeRole === role}
-        onClick={() => selectRole(role)}
-        style={{
-          cursor: "pointer", borderRadius: 8, padding: "8px 14px", fontWeight: 700,
-          border: "2px solid #64748b",
-          background: activeRole === role ? "#facc15" : "#ffffff",
-          color: "#111827"
-        }}>{role}</button>)}
-    </nav>
-  ) : null;
+
 
   if (activeRole === "Student") {
     return (
       <>
-      {roleSelector}
+      {notifications}
       <PortalRequestStatus notice={notice} error={error} loading={loading} />
       <LearnerOnboardingGate enabled={profile.tenantId?.toLowerCase() === skunkworksTenantId.toLowerCase()}>
       {(savedLearnerProfile, editSetup) => <StudentExperience
@@ -510,7 +507,7 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
   }
 
   if (!showLegacyManagement && (activeRole === "Staff" || activeRole === "Instructor")) {
-    return <>{roleSelector}<PortalRequestStatus notice={notice} error={error} loading={loading} /><AcademyWorkspace
+    return <>{notifications}<PortalRequestStatus notice={notice} error={error} loading={loading} /><AcademyWorkspace
       profile={profile}
       role={activeRole}
       courses={courses}
@@ -527,7 +524,7 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
 
   return (
     <PortalAccountLayout><div className="portal-page">
-      {roleSelector}
+      {notifications}
       <main id="main" className="portal-main">
         <div className="legacy-portal-toolbar"><button type="button" className="primary-action" onClick={() => setShowLegacyManagement(false)}>← Back to Academy workspace</button><span>Existing management tools · Microsoft Entra secured</span></div>
         <section className="portal-hero" id="overview">

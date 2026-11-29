@@ -33,6 +33,16 @@ param sharePointHostname string = '202025721807skunkworks.sharepoint.com'
 @description('Server-relative SharePoint site path used for learner-enrolment records.')
 param sharePointSitePath string = '/sites/InstructorPortal'
 
+@description('Dataverse environment origin for the Jobs workspace.')
+@allowed(['https://sw.crm14.dynamics.com'])
+param jobsDataverseUrl string = 'https://sw.crm14.dynamics.com'
+
+@description('Publisher prefix of the installed Jobs solution.')
+param jobsDataversePrefix string = ''
+param jobsDataverseClientId string = ''
+@description('Key Vault secret URI for the dedicated Dynamics application.')
+param jobsDataverseSecretUri string = ''
+
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: resourceGroupName
   location: location
@@ -52,6 +62,10 @@ module portalApi './portal-api.bicep' = {
     allowedOrigins: allowedOrigins
     sharePointHostname: sharePointHostname
     sharePointSitePath: sharePointSitePath
+    jobsDataverseUrl: jobsDataverseUrl
+    jobsDataversePrefix: jobsDataversePrefix
+    jobsDataverseClientId: jobsDataverseClientId
+    jobsDataverseSecretUri: jobsDataverseSecretUri
   }
 }
 

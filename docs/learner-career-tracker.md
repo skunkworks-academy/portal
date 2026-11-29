@@ -14,8 +14,8 @@ No CV files are uploaded, and nothing is submitted to external employers by this
 - Owner identity: derived exclusively from verified access-token claims (including
   tenant namespacing for external accounts), never accepted from a request body.
 - Records: position title, employer, optional HTTPS vacancy URL, self-reported status,
-  timestamps and random UUID; up to 100 records per learner.
-- Concurrency: Cosmos ETags protect status updates from overwriting concurrent edits.
+  timestamps and generation UUID with a bounded reservation slot; at most 100 records per learner.
+- Concurrency: create-only writes into exactly 100 reserved per-owner slot keys enforce the quota atomically, even across simultaneous submissions. ETags guard updates and deletions. Generation UUIDs prevent stale tabs from altering a replacement record.
 
 ## Routes
 All calls require `Authorization: Bearer <valid API access token>`:

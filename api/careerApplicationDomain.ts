@@ -1,3 +1,4 @@
+import { randomInt, randomUUID } from "node:crypto";
 import { HttpError } from "./http.js";
 
 export const careerStatuses = ["Saved", "Applied", "Interview", "Offer", "Rejected", "Withdrawn"] as const;
@@ -55,9 +56,48 @@ export function validateCareerStatus(value: unknown): CareerStatus {
   return value.status as CareerStatus;
 }
 
+
+export const MAX_CAREER_APPLICATIONS = 100;
+/** Externally visible identifiers have a fixed allocation slot and a random generation ID.
+ * Stale browser tabs cannot mutate a later record reusing the slot. */
+export function careerSlotFromId(id: string): string {
+  const match = /^(slot-(?:00[1-9]|0[1-9][0-9]|100))-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.exec(id);
+  if (!match) throw new HttpError(400, "Invalid career application identifier.");
+  return match[1].toLowerCase();
+}
 export function validateCareerId(id: string) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
-    throw new HttpError(400, "Invalid career application identifier.");
-  }
+  careerSlotFromId(id);
   return id.toLowerCase();
+}
+type ReservationStore = {
+  list<T>(collection: string, prefix: string): Promise<T[]>;
+  put<T>(collection: string, key: string, value: T, options?: { ifAbsent?: boolean }): Promise<void>;
+};
+/** Create-only writes into 100 possible keys atomically enforce a per-subject quota,
+ * including simultaneous requests from multiple devices or Function instances. */
+export async function reserveCareerApplication(
+  store: ReservationStore, collection: string, ownerPrefix: string, input: ReturnType<typeof validateCareerCreate>
+): Promise<CareerApplication> {
+  const existing = await store.list<CareerApplication>(collection, ownerPrefix);
+  const used = new Set<string>();
+  for (const record of existing) {
+    try { used.add(careerSlotFromId(record.id)); }
+    catch { throw new HttpError(409, "Legacy career records require migration before new submissions."); }
+  }
+  if (used.size >= MAX_CAREER_APPLICATIONS) throw new HttpError(409, "The 100-application tracker limit has been reached.");
+  const offset = randomInt(MAX_CAREER_APPLICATIONS);
+  for (let i = 0; i < MAX_CAREER_APPLICATIONS; i++) {
+    const slot = "slot-" + String((offset + i) % MAX_CAREER_APPLICATIONS + 1).padStart(3, "0");
+    if (used.has(slot)) continue;
+    const now = new Date().toISOString();
+    const record: CareerApplication = { id: slot + "-" + randomUUID(), ...input, status: "Saved", createdAt: now, updatedAt: now };
+    try {
+      await store.put(collection, ownerPrefix + slot, record, { ifAbsent: true });
+      return record;
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 409) continue;
+      throw error;
+    }
+  }
+  throw new HttpError(409, "The 100-application tracker limit has been reached.");
 }

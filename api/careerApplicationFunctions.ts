@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { DefaultAzureCredential } from "@azure/identity";
 import { app, type HttpRequest } from "@azure/functions";
 import { requireUser } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
 import { empty, failure, HttpError, json, readJson } from "./http.js";
-import { validateCareerCreate, validateCareerId, validateCareerStatus, type CareerApplication } from "./careerApplicationDomain.js";
+import { careerSlotFromId, reserveCareerApplication, validateCareerCreate, validateCareerId, validateCareerStatus, type CareerApplication } from "./careerApplicationDomain.js";
 
 const collection = "career-applications-v1";
 const credential = new DefaultAzureCredential();
@@ -43,11 +42,7 @@ app.http("careerApplicationsCreate", {
     try {
       const { store, ownerPrefix } = await careerContext(request);
       const input = validateCareerCreate(await readJson<unknown>(request));
-      const existing = await store.list<CareerApplication>(collection, ownerPrefix);
-      if (existing.length >= 100) throw new HttpError(409, "The 100-application tracker limit has been reached.");
-      const now = new Date().toISOString();
-      const record: CareerApplication = { id: randomUUID(), ...input, status: "Saved", createdAt: now, updatedAt: now };
-      await store.put(collection, ownerPrefix + record.id, record, { ifAbsent: true });
+      const record = await reserveCareerApplication(store, collection, ownerPrefix, input);
       // This records an opportunity; it does NOT submit an application to an employer.
       return json(request, record, 201);
     } catch (error) { return failure(request, error); }
@@ -59,10 +54,11 @@ app.http("careerApplicationsUpdate", {
   handler: async request => {
     try {
       const { store, ownerPrefix } = await careerContext(request);
-      const key = ownerPrefix + validateCareerId(request.params.id);
+      const id = validateCareerId(request.params.id);
+      const key = ownerPrefix + careerSlotFromId(id);
       const status = validateCareerStatus(await readJson<unknown>(request));
       const current = await store.getWithEtag<CareerApplication>(collection, key);
-      if (!current) throw new HttpError(404, "Career application not found.");
+      if (!current || current.value.id !== id) throw new HttpError(404, "Career application not found.");
       const record = { ...current.value, status, updatedAt: new Date().toISOString() };
       await store.putIfMatch(collection, key, record, current.etag);
       return json(request, record);
@@ -75,7 +71,11 @@ app.http("careerApplicationsDelete", {
   handler: async request => {
     try {
       const { store, ownerPrefix } = await careerContext(request);
-      await store.delete(collection, ownerPrefix + validateCareerId(request.params.id));
+      const id = validateCareerId(request.params.id);
+      const key = ownerPrefix + careerSlotFromId(id);
+      const current = await store.getWithEtag<CareerApplication>(collection, key);
+      if (!current || current.value.id !== id) throw new HttpError(404, "Career application not found.");
+      await store.deleteIfMatch(collection, key, current.etag);
       return empty(request);
     } catch (error) { return failure(request, error); }
   }
