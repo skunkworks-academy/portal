@@ -45,6 +45,9 @@ class MemoryStore implements IdentityStore {
   readonly transactions = new Map<string, AuthTransaction>();
   readonly sessions = new Map<string, SessionRecord>();
   readonly subjects = new Map<string, string>();
+  readonly revocations = new Map<string, number>();
+  async getRevokedBefore(subjectId: string) {return this.revocations.get(subjectId) ?? 0;}
+  async revokeSubject(subjectId: string, timestamp: number) {this.revocations.set(subjectId, Math.max(timestamp, await this.getRevokedBefore(subjectId)));}
 
   private key(propertyId: string, value: string) {
     return `${propertyId}:${value}`;
@@ -243,5 +246,46 @@ describe("Identity BFF security invariants", () => {
     now = new Date("2026-08-23T15:06:00.000Z");
     await expect(service.completeCallback({ state, code: "expired-code" })).rejects.toMatchObject({ status: 400 });
     expect(oidc.exchanges).toBe(0);
+  });
+});
+
+describe("coordinated staging identity",()=>{
+  it("rejects protocol-relative, backslash, encoded slash and identity route return targets",()=>{
+    const origin=config().publicOrigin;
+    for (const value of ["//evil.example//evil.example","/\\\\evil.example","/%2f/evil.example","/auth/login","/session","https://portal.skunkworksacademy.com//evil.example"]) expect(normalizeReturnTo(value,origin)).toBe("/");
+  });
+  it("uses prompt=none only for an explicitly enabled silent transaction and safely handles interaction_required",async()=>{
+    const c={...config(),silentBootstrap:true,edgeSecret:"synthetic-edge-secret"};
+    const store=new MemoryStore();
+    const service=new IdentityBffService(c,store,new EntraOidcClient(c));
+    const login=new URL((await service.startLogin("/courses?q=cloud",true)).location);
+    expect(login.searchParams.get("prompt")).toBe("none");
+    const state=login.searchParams.get("state");
+    await expect(service.completeCallback({state,error:"interaction_required"})).rejects.toMatchObject({returnTo:"/courses?q=cloud&swa_sso=interaction_required"});
+    await expect(service.completeCallback({state,error:"interaction_required"})).rejects.toMatchObject({status:400});
+    expect(new URL((await service.startLogin("/",false)).location).searchParams.get("prompt")).toBeNull();
+  });
+  it("revokes two property sessions sharing one subject and rejects a pre-logout pending callback",async()=>{
+    let clock=new Date("2026-11-29T10:00:00Z");
+    const store=new MemoryStore();const oidc=new FakeOidc();
+    const c={...config(),coordinatedLogout:true,edgeSecret:"synthetic-edge-secret"};
+    const portal=new IdentityBffService(c,store,oidc,()=>clock);
+    const jobs=new IdentityBffService({...c,propertyId:"jobs",publicOrigin:"https://jobs.skunkworksacademy.com",redirectUri:"https://jobs.skunkworksacademy.com/auth/callback"},store,oidc,()=>clock);
+    const state=async(s:IdentityBffService)=>new URL((await s.startLogin("/")).location).searchParams.get("state");
+    const first=await portal.completeCallback({state:await state(portal),code:"a"});
+    const second=await jobs.completeCallback({state:await state(jobs),code:"b"});
+    const pending=await state(jobs);
+    expect(first.session.subjectId).toBe(second.session.subjectId);
+    expect(await jobs.sessionView(first.sessionId)).toBeNull();
+    clock=new Date("2026-11-29T10:01:00Z");
+    await expect(portal.logout(first.sessionId,"wrong",true)).rejects.toMatchObject({status:403});
+    expect(await jobs.sessionView(second.sessionId)).not.toBeNull();
+    await portal.logout(first.sessionId,first.session.csrfToken,true);
+    expect(await portal.sessionView(first.sessionId)).toBeNull();
+    expect(await jobs.sessionView(second.sessionId)).toBeNull();
+    await expect(jobs.completeCallback({state:pending,code:"c"})).rejects.toMatchObject({status:401});
+    clock=new Date("2026-11-29T10:02:00Z");
+    const fresh=await jobs.completeCallback({state:await state(jobs),code:"d"});
+    expect(await jobs.sessionView(fresh.sessionId)).not.toBeNull();
   });
 });
