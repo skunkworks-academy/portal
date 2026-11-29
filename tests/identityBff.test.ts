@@ -268,7 +268,7 @@ describe("coordinated staging identity",()=>{
   it("revokes two property sessions sharing one subject and rejects a pre-logout pending callback",async()=>{
     let clock=new Date("2026-11-29T10:00:00Z");
     const store=new MemoryStore();const oidc=new FakeOidc();
-    const c={...config(),coordinatedLogout:true,edgeSecret:"synthetic-edge-secret"};
+    const c={...config(),coordinatedLogout:true,silentBootstrap:true,edgeSecret:"synthetic-edge-secret"};
     const portal=new IdentityBffService(c,store,oidc,()=>clock);
     const jobs=new IdentityBffService({...c,propertyId:"jobs",publicOrigin:"https://jobs.skunkworksacademy.com",redirectUri:"https://jobs.skunkworksacademy.com/auth/callback"},store,oidc,()=>clock);
     const state=async(s:IdentityBffService)=>new URL((await s.startLogin("/")).location).searchParams.get("state");
@@ -285,6 +285,8 @@ describe("coordinated staging identity",()=>{
     expect(await jobs.sessionView(second.sessionId)).toBeNull();
     await expect(jobs.completeCallback({state:pending,code:"c"})).rejects.toMatchObject({status:401});
     clock=new Date("2026-11-29T10:02:00Z");
+    const silentState=new URL((await jobs.startLogin("/",true)).location).searchParams.get("state");
+    await expect(jobs.completeCallback({state:silentState,code:"old-idp"})).rejects.toMatchObject({returnTo:"/?swa_sso=interaction_required"});
     const fresh=await jobs.completeCallback({state:await state(jobs),code:"d"});
     expect(await jobs.sessionView(fresh.sessionId)).not.toBeNull();
   });

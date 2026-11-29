@@ -10,7 +10,7 @@ done
 [[ "$IDENTITY_STAGE_TENANT" == 338a8916-80d9-467c-a94a-7f61d04ef7d5 ]]
 [[ "$(az account show --query id -o tsv)" == "$IDENTITY_STAGE_SUBSCRIPTION" ]]
 [[ "$(az account show --query tenantId -o tsv)" == "$IDENTITY_STAGE_TENANT" ]]
-[[ "$IDENTITY_STAGE_ORIGIN" =~ ^https://(jobs|portal)-identity-staging\.skunkworksacademy\.com$ ]]
+[[ "$IDENTITY_STAGE_ORIGIN" =~ ^https://(jobs|portal)-identity-staging[.]skunkworksacademy[.]com$ ]]
 [[ "$IDENTITY_STAGE_PROPERTY" == jobs-staging || "$IDENTITY_STAGE_PROPERTY" == portal-staging ]]
 [[ "$IDENTITY_STAGE_ORIGIN" == "https://${IDENTITY_STAGE_PROPERTY%-staging}-identity-staging.skunkworksacademy.com" ]]
 [[ "$IDENTITY_STAGE_TABLE_PREFIX" =~ ^SwaStage[A-Za-z0-9]{0,20}$ ]]
@@ -36,12 +36,13 @@ az role assignment list --assignee "$principal" --scope "$storage_id" --include-
 # Do not grant rights or create an app on the operator's behalf.
 app=$(az ad app show --id "$IDENTITY_STAGE_APP_ID" -o json)
 echo "$app" | jq -e '.signInAudience=="AzureADMyOrg" and ((.tags // []) | index("academy-identity-staging") != null)' >/dev/null
+echo "$app" | jq -e '(.web.redirectUris // []) | all(test("^https://(jobs|portal)-identity-staging[.]skunkworksacademy[.]com/auth/callback$"))' >/dev/null
 callback="$IDENTITY_STAGE_ORIGIN/auth/callback"
 if ! echo "$app" | jq -e --arg callback "$callback" '(.web.redirectUris // []) | index($callback)!=null' >/dev/null; then
   if [[ "$mode" != register-callback ]]; then echo "Exact confidential staging callback missing." >&2; exit 1; fi
   # Add one exact URL, preserving every already registered web redirect.
   # A dedicated registration is required; no production URI may exist on it.
-  echo "$app" | jq -e '(.web.redirectUris // []) | all(test("^https://(jobs|portal)-identity-staging\\.skunkworksacademy\\.com/auth/callback$"))' >/dev/null
+  echo "$app" | jq -e '(.web.redirectUris // []) | all(test("^https://(jobs|portal)-identity-staging[.]skunkworksacademy[.]com/auth/callback$"))' >/dev/null
   oid=$(echo "$app" | jq -er '.id')
   body=$(echo "$app" | jq -c --arg callback "$callback" '{web:{redirectUris:((.web.redirectUris // [])+[$callback]|unique)}}')
   az rest --method PATCH --url "https://graph.microsoft.com/v1.0/applications/$oid" --body "$body" --output none

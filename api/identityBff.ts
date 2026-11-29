@@ -62,6 +62,7 @@ export interface VerifiedOidcIdentity {
   tenantId: string;
   objectId: string;
   providerSubject?: string;
+  authenticationTime?: number;
   displayName: string;
   email: string;
   roles: string[];
@@ -612,6 +613,7 @@ export class EntraOidcClient implements OidcClient {
       tenantId,
       objectId,
       providerSubject: typeof payload.sub === "string" ? payload.sub : undefined,
+      authenticationTime: typeof payload.auth_time === "number" && Number.isSafeInteger(payload.auth_time) && payload.auth_time > 0 && payload.auth_time * 1000 <= Date.now() + 60_000 ? payload.auth_time * 1000 : undefined,
       displayName: typeof payload.name === "string" ? payload.name : "",
       email: typeof payload.preferred_username === "string"
         ? payload.preferred_username
@@ -685,8 +687,16 @@ export class IdentityBffService {
       throw new HttpError(403, "Identity tenant is not permitted for this rollout.");
     }
     const subjectId = await this.store.resolveSubject(identity);
-    if (this.config.coordinatedLogout && Date.parse(transaction.createdAt) <= await this.store.getRevokedBefore(subjectId)) {
-      throw new HttpError(401, "Authentication transaction predates coordinated sign-out.");
+    if (this.config.coordinatedLogout) {
+      const revokedBefore = await this.store.getRevokedBefore(subjectId);
+      if (Date.parse(transaction.createdAt) <= revokedBefore) throw new HttpError(401, "Authentication transaction predates coordinated sign-out.");
+      // Prevent silent re-establishment from an old Entra session after revocation.
+      // If the signed auth_time is absent, require an explicit sign-in instead.
+      if (transaction.silent && revokedBefore > 0 && (!identity.authenticationTime || identity.authenticationTime <= revokedBefore)) {
+        const target = new URL(transaction.returnTo, this.config.publicOrigin);
+        target.searchParams.set("swa_sso", "interaction_required");
+        throw new SilentInteractionRequired(target.pathname + target.search + target.hash);
+      }
     }
     const now = this.now();
     const sessionId = base64Url(randomBytes(32));
