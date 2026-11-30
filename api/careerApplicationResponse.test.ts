@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careerPrivateResponse } from "./careerApplicationFunctions";
+import { careerPrivateResponse } from "./careerApplicationFunctions.js";
 describe("Career tracker privacy headers", () => {
   it("disables cache storage while preserving other API headers", () => {
     const response = careerPrivateResponse({ status: 200, headers: { "Content-Type": "application/json" }, jsonBody: [{ title: "Private" }] });
