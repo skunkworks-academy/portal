@@ -1,5 +1,5 @@
 import { DefaultAzureCredential } from "@azure/identity";
-import { app, type HttpRequest } from "@azure/functions";
+import { app, type HttpRequest, type HttpResponseInit } from "@azure/functions";
 import { requireUser } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
 import { empty, failure, HttpError, json, readJson } from "./http.js";
@@ -7,6 +7,11 @@ import { careerSlotFromId, reserveCareerApplication, validateCareerCreate, valid
 
 const collection = "career-applications-v1";
 const credential = new DefaultAzureCredential();
+
+/** Keep candidate/application metadata out of browser or shared caches. */
+export function careerPrivateResponse(reply: HttpResponseInit): HttpResponseInit {
+  return { ...reply, headers: { ...(reply.headers ?? {}), "Cache-Control": "private, no-store", "Pragma": "no-cache", "X-Content-Type-Options": "nosniff" } };
+}
 
 /** Server-side token validation and record-key derivation: clients never select a user's partition. */
 async function careerContext(request: HttpRequest) {
@@ -31,8 +36,8 @@ app.http("careerApplicationsList", {
     try {
       const { store, ownerPrefix } = await careerContext(request);
       const items = await store.list<CareerApplication>(collection, ownerPrefix);
-      return json(request, items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
-    } catch (error) { return failure(request, error); }
+      return careerPrivateResponse(json(request, items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))));
+    } catch (error) { return careerPrivateResponse(failure(request, error)); }
   }
 });
 
@@ -44,8 +49,8 @@ app.http("careerApplicationsCreate", {
       const input = validateCareerCreate(await readJson<unknown>(request));
       const record = await reserveCareerApplication(store, collection, ownerPrefix, input);
       // This records an opportunity; it does NOT submit an application to an employer.
-      return json(request, record, 201);
-    } catch (error) { return failure(request, error); }
+      return careerPrivateResponse(json(request, record, 201));
+    } catch (error) { return careerPrivateResponse(failure(request, error)); }
   }
 });
 
@@ -61,8 +66,8 @@ app.http("careerApplicationsUpdate", {
       if (!current || current.value.id !== id) throw new HttpError(404, "Career application not found.");
       const record = { ...current.value, status, updatedAt: new Date().toISOString() };
       await store.putIfMatch(collection, key, record, current.etag);
-      return json(request, record);
-    } catch (error) { return failure(request, error); }
+      return careerPrivateResponse(json(request, record));
+    } catch (error) { return careerPrivateResponse(failure(request, error)); }
   }
 });
 
@@ -76,7 +81,7 @@ app.http("careerApplicationsDelete", {
       const current = await store.getWithEtag<CareerApplication>(collection, key);
       if (!current || current.value.id !== id) throw new HttpError(404, "Career application not found.");
       await store.deleteIfMatch(collection, key, current.etag);
-      return empty(request);
-    } catch (error) { return failure(request, error); }
+      return careerPrivateResponse(empty(request));
+    } catch (error) { return careerPrivateResponse(failure(request, error)); }
   }
 });
