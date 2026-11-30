@@ -322,6 +322,19 @@ jobs:
           fi
           bash scripts/verify-protected-api-route.sh "$API_BASE_URL/staff/applications" --location
           bash scripts/verify-protected-api-route.sh "$API_BASE_URL/jobs-workspace"
+          # The private legacy career tracker must never become an anonymous endpoint.
+          bash scripts/verify-protected-api-route.sh "$API_BASE_URL/me/career/applications"
+          career_headers="$RUNNER_TEMP/career-probe-headers.txt"
+          career_status="$(curl --silent --show-error --max-time 20 --dump-header "$career_headers" --output /dev/null --write-out '%{http_code}' "$API_BASE_URL/me/career/applications" || true)"
+          if [[ "$career_status" != "401" && "$career_status" != "403" ]]; then
+            echo "Career tracker returned HTTP $career_status without a signed-in user." >&2
+            exit 1
+          fi
+          if ! grep -Eiq '^Cache-Control:[[:space:]]*.*no-store' "$career_headers"; then
+            echo "Career tracker cache-control is missing no-store." >&2
+            exit 1
+          fi
+          echo "- Career tracker: unauthenticated access denied; no-store headers verified." >> "$GITHUB_STEP_SUMMARY"
           {
             echo "### Portal API validation"
             echo ""

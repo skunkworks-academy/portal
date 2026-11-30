@@ -50,3 +50,9 @@ The Jobs site publishes a **separately reviewed** vacancy feed and links back to
 authenticated learner workspace. Automated importers, employer integrations, learner
 skills matching, application verification and analytics are out of scope for this initial
 slice and must have their own privacy, consent, rate-limit and data-provenance reviews.
+
+## November 2026 integration boundary
+
+The new Microsoft Dataverse **Jobs workspace** at `/?workspace=jobs` is the recommended path for new tracking, follow-ups, and Academy recruitment submissions. The original Cosmos-backed classic tracker remains available under **Career & jobs** solely to avoid losing earlier user-entered opportunities; its records and statuses are not synchronised to Dynamics.
+
+A self-service CSV export lets learners take a private backup. There is **no automatic migration, employer disclosure, CV upload, or cross-system write**. Any future migration needs consent, deterministic mapping and deduplication, reconciliation reports and a rollback plan. The classic tracker now distinguishes loading failures from a genuinely empty account and returns `Cache-Control: private, no-store` on all responses.
