@@ -21,13 +21,19 @@ export function validatePublicReturnUrl(value: unknown): string | null {
     const publicConnection = url.hostname === "portal.skunkworksacademy.com" && /^\/connections(?:\/|$)/.test(url.pathname);
     if (!publicHosts.has(url.hostname) && !publicConnection) return null;
     const path = decodeURIComponent(url.pathname);
+    // Match the public-site sender policy; reject encoded path traversal and
+    // prevent a decoded Connections URL from escaping its allowed route.
+    if (/(?:^|\/)\.{1,2}(?:\/|$)/u.test(path) || path.startsWith("//") || /%(?:2e|2f|5c)/i.test(path)) return null;
+    if (publicConnection && !/^\/connections(?:\/|$)/.test(path)) return null;
     if (/[\\\u0000-\u001f\u007f]/u.test(path) || /^\/(?:auth|oauth|login|logout|signin|sign-in|signout|sign-out|callback|api|\.auth)(?:\/|$)/i.test(path)) return null;
     for (const key of url.searchParams.keys()) if (sensitiveParameter.test(key)) return null;
     // Preserve ordinary page anchors, never OAuth fragments or nested redirects.
     const fragment = decodeURIComponent(url.hash.slice(1));
     if (/[\u0000-\u001f\u007f]/u.test(fragment)) return null;
     for (const key of new URLSearchParams(fragment.replace(/^\?/, "")).keys()) if (sensitiveParameter.test(key)) return null;
-    if (/(?:^|[?&#])(?:code|state|access_token|id_token|refresh_token|token|returnto|redirect|redirect_uri|next)=/i.test(fragment)) return null;
+    for (const part of fragment.split(/[?#&]/u)) {
+      for (const key of new URLSearchParams(part).keys()) if (sensitiveParameter.test(key)) return null;
+    }
     return url.href;
   } catch { return null; }
 }

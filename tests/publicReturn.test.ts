@@ -25,7 +25,13 @@ describe("public-page return destination", () => {
     "https://www.skunkworksacademy.com/?%73tate=secret", "https://www.skunkworksacademy.com/?access_token=secret",
     "https://www.skunkworksacademy.com/?returnTo=https://evil.example/", "https://www.skunkworksacademy.com/?next=https://evil.example/",
     "https://www.skunkworksacademy.com/#code=secret&state=secret", "https://www.skunkworksacademy.com/#/route?access_token=secret",
-    "https://www.skunkworksacademy.com/#%00", "https://www.skunkworksacademy.com/" + "a".repeat(4096)
+    "https://www.skunkworksacademy.com/#%00", "https://www.skunkworksacademy.com/" + "a".repeat(4096),
+    "https://www.skunkworksacademy.com/a/..%2fauth/login",
+    "https://www.skunkworksacademy.com/a/%252e%252e%252fauth/login",
+    "https://portal.skunkworksacademy.com/connections/..%2freports/",
+    "https://www.skunkworksacademy.com/#/route?continue=https://evil.example/",
+    "https://www.skunkworksacademy.com/#/route?error=access_denied",
+    "https://www.skunkworksacademy.com/#/route?redirecturl=https://evil.example/"
   ]) {
     it(`rejects unsafe destination ${String(value).slice(0, 100)}`, () => assert.equal(validatePublicReturnUrl(value), null));
   }
