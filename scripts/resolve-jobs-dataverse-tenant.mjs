@@ -11,6 +11,11 @@ export const DOMAINS = Object.freeze({
   "skunkworks.africa": "972e8de4-e365-43a3-99ec-c86a0cc249e8"
 });
 const guid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export function normalizeJobsOrigin(value = "") {
+  const normalized = value.trim().replace(/\/$/, "");
+  if (normalized && normalized !== JOBS_ORIGIN) throw Error("Refusing a non-approved Dataverse environment.");
+  return JOBS_ORIGIN;
+}
 export function challengeTenant(header) {
   if (typeof header !== "string") return null;
   const tenants = new Set();
@@ -49,12 +54,12 @@ export async function discoverTenant(fetcher = fetch) {
   return { domainChecks: verified.map(({domain, verified})=>({domain, verified})),
     targetRecognized: Boolean(authority),
     tenantId: authority?.tenantId ?? null, domain: authority?.domain ?? null,
-    challengePresent: Boolean(target) };
+    challengePresent: Boolean(target), observedTenantId: target };
 }
 export function deploymentTenant(result, configured = "") {
   const explicit = configured.trim().toLowerCase();
   if (explicit && !Object.values(DOMAINS).includes(explicit)) throw Error("Jobs tenant is not an approved directory.");
-  if (explicit && result.tenantId && explicit !== result.tenantId) throw Error("Configured Jobs tenant does not match the environment authentication challenge.");
+  if (explicit && result.observedTenantId && explicit !== result.observedTenantId) throw Error("Configured Jobs tenant does not match the environment authentication challenge.");
   if (!explicit && result.tenantId) return {tenantId:result.tenantId,source:"verified-environment"};
   if (explicit && result.tenantId) return {tenantId:explicit,source:"verified-configuration"};
   // An existing explicit setting may be retained through a transient discovery
@@ -62,9 +67,8 @@ export function deploymentTenant(result, configured = "") {
   return {tenantId:explicit || "",source:explicit?"explicit-unverified-by-probe":"setup-required"};
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.env.JOBS_DATAVERSE_URL && process.env.JOBS_DATAVERSE_URL !== JOBS_ORIGIN) {
-    throw Error("Refusing a non-approved Dataverse environment.");
-  }
+  const origin = normalizeJobsOrigin(process.env.JOBS_DATAVERSE_URL || "");
+  if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, "JOBS_DATAVERSE_URL=" + origin + "\n");
   const report = await discoverTenant();
   const selected = deploymentTenant(report, process.env.JOBS_DATAVERSE_TENANT_ID || "");
   const config = { prefixConfigured: Boolean(process.env.JOBS_DATAVERSE_PREFIX),

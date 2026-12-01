@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMsal } from "@azure/msal-react";
 import type { AccountInfo } from "@azure/msal-browser";
 import { portalApi } from "./api";
+import { skunkworksTenantId } from "./authConfig";
+import { isTenantQualifiedSubject } from "./academy-tenant-policy";
 import { learningErrorMessage } from "./learning-errors";
 import type { SkunkieLearnerAssessment, SkunkieLearnerProfile } from "./learner-assessment/model";
 import { createLearnerJourney, journeyQuestions, type JourneyInput, type JourneyWorkspaceConfiguration } from "./learner-assessment/journey";
@@ -29,8 +31,15 @@ export function hasSavedLearnerJourney(profile: SkunkieLearnerProfile | null): b
   } catch { return false; }
 }
 export function learnerSubjectForAccount(account: AccountInfo): string {
-  const objectId = account.idTokenClaims?.oid;
-  return typeof objectId === "string" && objectId ? objectId : account.localAccountId || "";
+  const claims = account.idTokenClaims;
+  const oid = typeof claims?.oid === "string" && claims.oid ? claims.oid : account.localAccountId || "";
+  const tenant = (typeof claims?.tid === "string" && claims.tid ? claims.tid : account.tenantId || "").toLowerCase();
+  if (!oid) return "";
+  if (!tenant || tenant === skunkworksTenantId.toLowerCase()) return oid;
+  // Match the API's verified external-identity namespace. This is only a
+  // confirmation of the returned profile; backend token authorization is unchanged.
+  const subject = tenant + ":" + oid;
+  return isTenantQualifiedSubject(tenant, subject) ? subject : "";
 }
 function profileMatchesAccount(profile: SkunkieLearnerProfile, account: AccountInfo) {
   const expected = learnerSubjectForAccount(account);

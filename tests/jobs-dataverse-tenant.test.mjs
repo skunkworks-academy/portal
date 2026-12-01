@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { challengeTenant, discoverTenant, deploymentTenant, DOMAINS, JOBS_ORIGIN } from "../scripts/resolve-jobs-dataverse-tenant.mjs";
+import { challengeTenant, discoverTenant, deploymentTenant, normalizeJobsOrigin, DOMAINS, JOBS_ORIGIN } from "../scripts/resolve-jobs-dataverse-tenant.mjs";
 const africa=DOMAINS["skunkworks.africa"],digital=DOMAINS["skunkworks.digital"];
 const challenge=(id)=>'Bearer authorization_uri="https://login.microsoftonline.com/'+id+'/oauth2/authorize"';
 const fixture=(target,verified=true)=>async(url,options)=>{
@@ -33,5 +33,21 @@ describe("Jobs environment directory verification",()=>{
     expect(challengeTenant(challenge(africa).replace("login.microsoftonline.com","evil.example"))).toBeNull();
     expect(challengeTenant(challenge(africa)+","+challenge(digital))).toBeNull();
     expect(challengeTenant(null)).toBeNull();
+  });
+});
+
+describe("environment normalization and fail-closed mismatch", () => {
+  it("accepts only the canonical Jobs origin with an optional trailing slash", () => {
+    expect(normalizeJobsOrigin(JOBS_ORIGIN + "/")).toBe(JOBS_ORIGIN);
+    expect(normalizeJobsOrigin("")).toBe(JOBS_ORIGIN);
+    expect(() => normalizeJobsOrigin("https://org5419d8b2.crm4.dynamics.com")).toThrow();
+    expect(() => normalizeJobsOrigin(JOBS_ORIGIN + "/api")).toThrow();
+    expect(() => normalizeJobsOrigin(JOBS_ORIGIN + ".evil.example")).toThrow();
+  });
+  it("rejects an explicitly configured tenant contradicted by a challenge even without discovery corroboration", async () => {
+    const result = await discoverTenant(fixture(africa, false));
+    expect(result.tenantId).toBeNull();
+    expect(result.observedTenantId).toBe(africa);
+    expect(() => deploymentTenant(result, digital)).toThrow();
   });
 });

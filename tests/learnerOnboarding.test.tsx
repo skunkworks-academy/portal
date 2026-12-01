@@ -2,7 +2,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LearnerOnboardingGate, hasSavedLearnerJourney, onboardingDraftKey, confirmsLearnerSubmission } from "../src/LearnerOnboardingGate";
+import { LearnerOnboardingGate, hasSavedLearnerJourney, onboardingDraftKey, confirmsLearnerSubmission, learnerSubjectForAccount } from "../src/LearnerOnboardingGate";
 import type { AccountInfo } from "@azure/msal-browser";
 import { createLearnerJourney, journeyQuestions } from "../src/learner-assessment/journey";
 import type { SkunkieLearnerProfile, SkunkieLearnerAssessment } from "../src/learner-assessment/model";
@@ -99,5 +99,29 @@ describe("durable first-run learner setup", () => {
     expect(confirmsLearnerSubmission({ ...saved, learnerSubject: "b" }, saved.assessment, account)).toBe(false);
     expect(confirmsLearnerSubmission({ ...saved, assessment: { ...saved.assessment, studyGoal: "career" } }, saved.assessment, account)).toBe(false);
     expect(confirmsLearnerSubmission({} as SkunkieLearnerProfile, saved.assessment, account)).toBe(false);
+  });
+});
+
+describe("cross-tenant learner onboarding confirmation", () => {
+  const tenantId = "972e8de4-e365-43a3-99ec-c86a0cc249e8";
+  const oid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  const subject = tenantId + ":" + oid;
+  const account = { homeAccountId: "africa-account", localAccountId: oid, tenantId, idTokenClaims: { tid: tenantId, oid } } as AccountInfo;
+  it("matches the API's tenant-qualified learner subject without accepting a Digital record", () => {
+    expect(learnerSubjectForAccount(account)).toBe(subject);
+    expect(confirmsLearnerSubmission({ ...saved, learnerSubject: subject }, saved.assessment, account)).toBe(true);
+    expect(confirmsLearnerSubmission({ ...saved, learnerSubject: oid }, saved.assessment, account)).toBe(false);
+    expect(confirmsLearnerSubmission({ ...saved, learnerSubject: "338a8916-80d9-467c-a94a-7f61d04ef7d5:" + oid }, saved.assessment, account)).toBe(false);
+    expect(learnerSubjectForAccount({ ...account, localAccountId: "bad", idTokenClaims: { tid: tenantId } } as AccountInfo)).toBe("");
+  });
+  it("opens the Africa workspace after the signed-in tenant-qualified server save", async () => {
+    auth.accounts = [account];
+    sessionStorage.setItem(onboardingDraftKey(account.homeAccountId), JSON.stringify({ step: 3, assessment, journey, consent: false }));
+    api.saveSkunkieAssessment.mockImplementationOnce(async (input: SkunkieLearnerAssessment) => ({ ...saved, learnerSubject: subject, assessment: input }));
+    await render();
+    act(() => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await submit();
+    expect(host.querySelector('[data-testid="workspace"]')?.textContent).toContain(subject);
+    expect(sessionStorage.getItem(onboardingDraftKey(account.homeAccountId))).toBeNull();
   });
 });
