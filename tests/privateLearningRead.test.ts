@@ -33,6 +33,7 @@ describe.each([
     const result = await mocks.routes.get(routeName)!.handler(request);
     expect(result.status).toBe(200);
     expect(result.jsonBody).toBeNull();
+    expect(result.headers).toMatchObject({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
     expect(mocks.get).toHaveBeenCalledWith(collection, "academy:verified-learner");
     expect(mocks.put).not.toHaveBeenCalled();
     expect(mocks.delete).not.toHaveBeenCalled();
@@ -41,6 +42,7 @@ describe.each([
     mocks.requireUser.mockResolvedValue({ tenantId: "external-tenant", subject: "other-learner", roles: ["Portal.Admin"] });
     const result = await mocks.routes.get(routeName)!.handler(request);
     expect(result.status).toBe(403);
+    expect(result.headers).toMatchObject({ "Cache-Control": "private, no-store" });
     expect(result.body).toContain("membership is not provisioned");
     expect(mocks.get).not.toHaveBeenCalled();
   });

@@ -2,7 +2,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { app, type HttpRequest } from "@azure/functions";
 import { requireUser } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
-import { empty, failure, HttpError, json, readJson } from "./http.js";
+import { privateEmpty as empty, privateFailure as failure, HttpError, privateJson as json, readJson } from "./http.js";
 import type { SkunkieLearnerAssessment, SkunkieLearnerProfile } from "../src/learner-assessment/model.js";
 import type { IdRRoadmap } from "../src/idr/model.js";
 import { createLearnerJourney } from "../src/learner-assessment/journey.js";
