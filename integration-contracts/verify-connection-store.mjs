@@ -69,3 +69,22 @@ test('outage is not a conflict, and backend diagnostics are not exposed',async()
   const store=createConnectionStore({get:fail,list:fail,put:fail,getWithEtag:fail});
   for(const operation of [()=>store.get('org-a','conn-1'),()=>store.list('org-a'),()=>store.createIfAbsent('org-a',initial),()=>store.replaceIfVersion('org-a','conn-1',0,next)]) await assert.rejects(operation(),{message:'Integration storage unavailable.'});
 });
+test('replacement cannot activate, attest or mutate connection metadata',async()=>{
+  const {store,calls}=fixture();
+  const draft={...initial,provider:'moodle',label:'Draft'};
+  await store.createIfAbsent('org-a',draft);
+  const replacement={...draft,version:1};
+  for(const patch of [{enabled:true},{verifiedCapabilities:['schedule']},{provider:'canvas'},{label:'Other'},{credentialRef:'synthetic-reference'},{endpoint:'https://example.invalid'}]) {
+    await assert.rejects(store.replaceIfVersion('org-a','conn-1',0,{...replacement,...patch}),/Integration storage unavailable/);
+  }
+  assert.equal(calls.filter(c=>c[0]==='putIfMatch').length,0);
+  assert.deepEqual(await store.get('org-a','conn-1'),draft);
+});
+test('disable clears prior attestations but preserves existing metadata',async()=>{
+  const {store,rows}=fixture();
+  const active={...initial,provider:'moodle',label:'Existing',enabled:true,verifiedCapabilities:['schedule'],credentialRef:'synthetic-reference',version:3};
+  rows.set(key,{value:active,etag:'"v3"'});
+  const disabled={...active,enabled:false,verifiedCapabilities:[],version:4};
+  assert.equal(await store.replaceIfVersion('org-a','conn-1',3,disabled),true);
+  assert.deepEqual(await store.get('org-a','conn-1'),disabled);
+});
