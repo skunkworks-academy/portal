@@ -165,6 +165,9 @@ jobs:
             fi
             az account show --query '{subscription:id,tenant:tenantId,name:name}' -o json
 
+      - name: Verify Dataverse tenant independently of the Azure hosting subscription
+        run: node scripts/resolve-jobs-dataverse-tenant.mjs
+
       - name: Check recent Academy profile save outcomes
         continue-on-error: true
         shell: bash
