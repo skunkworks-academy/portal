@@ -3,6 +3,7 @@ import { app, type HttpRequest } from "@azure/functions";
 import { requireUser } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
 import { requireActiveScimUser } from "./scimAccess.js";
+import { requireAcademyLearnerMembership } from "./academyLearnerMembership.js";
 import { privateEmpty as empty, privateFailure as failure, HttpError, privateJson as json, readJson } from "./http.js";
 import type { SkunkieLearnerAssessment, SkunkieLearnerProfile } from "../src/learner-assessment/model.js";
 import type { IdRRoadmap } from "../src/idr/model.js";
@@ -15,7 +16,7 @@ const roadmapCollection = "student-idr-v1";
 async function context(request: HttpRequest) {
   const user = await requireUser(request);
   const tenant = (process.env.ENTRA_TENANT_ID ?? "").toLowerCase();
-  if (!tenant || user.tenantId?.toLowerCase() !== tenant) throw new HttpError(403, "Academy learner membership is not provisioned.");
+  requireAcademyLearnerMembership(user, tenant);
   const organizationId = process.env.LMS_HOME_ORGANIZATION_ID;
   const endpoint = process.env.LMS_COSMOS_ENDPOINT;
   const database = process.env.LMS_COSMOS_DATABASE;

@@ -17,6 +17,7 @@ import {
   skunkworksTenantId
 } from "./authConfig";
 import { portalApi } from "./api";
+import { isAcademyLearnerTenant } from "./academy-tenant-policy";
 import { classRegistrationFailureMessage, classRegistrationResultFeedback, type ClassRegistrationFeedback } from "./class-registration-ui";
 import { loadingServices, resolveAvailability, type PortalServiceAvailability } from "./service-availability";
 import { StudentExperience } from "./student-experience";
@@ -484,7 +485,7 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
       <>
       {notifications}
       <PortalRequestStatus notice={notice} error={error} loading={loading} />
-      <LearnerOnboardingGate enabled={profile.tenantId?.toLowerCase() === skunkworksTenantId.toLowerCase()}>
+      <LearnerOnboardingGate enabled={isAcademyLearnerTenant(profile.tenantId, skunkworksTenantId)}>
       {(savedLearnerProfile, editSetup) => <StudentExperience
         savedLearnerProfile={savedLearnerProfile}
         onEditLearnerProfile={editSetup}
