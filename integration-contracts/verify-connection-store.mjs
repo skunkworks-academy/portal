@@ -88,3 +88,23 @@ test('disable clears prior attestations but preserves existing metadata',async()
   assert.equal(await store.replaceIfVersion('org-a','conn-1',3,disabled),true);
   assert.deepEqual(await store.get('org-a','conn-1'),disabled);
 });
+test('create persists the validated snapshot despite caller mutation during asynchronous write',async()=>{
+  const record={tenantId:'org-a',id:'conn-1',version:0,enabled:false,verifiedCapabilities:[],label:'Draft'};
+  const expected=structuredClone(record);
+  let release, entered, persisted;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const started=new Promise(resolve=>{entered=resolve;});
+  const store=createConnectionStore({put:async(c,k,value,opts)=>{entered();await gate;persisted={c,k,value:structuredClone(value),opts};}});
+  const pending=store.createIfAbsent('org-a',record);
+  await started;
+  record.tenantId='org-b';record.id='other';record.enabled=true;record.version=9;record.verifiedCapabilities.push('schedule');record.label='Changed';
+  release();
+  assert.equal(await pending,true);
+  assert.deepEqual(persisted,{c:'provider-connections-v1',k:'org-a:conn-1',value:expected,opts:{ifAbsent:true}});
+});
+test('uncloneable create input fails closed without leaking clone diagnostics',async()=>{
+  let writes=0;
+  const store=createConnectionStore({put:async()=>{writes++;}});
+  await assert.rejects(store.createIfAbsent('org-a',{tenantId:'org-a',id:'conn-1',version:0,enabled:false,verifiedCapabilities:[],invalid:()=>{}}),{message:'Integration storage unavailable.'});
+  assert.equal(writes,0);
+});
