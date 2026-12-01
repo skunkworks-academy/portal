@@ -1,0 +1,36 @@
+name: Academy open issue acceptance audit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 6 * * 1'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/open-issue-acceptance.json'
+      - 'scripts/open-issue-acceptance.mjs'
+      - 'scripts/open-issue-acceptance.test.mjs'
+      - '.github/workflows/open-issue-acceptance.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/open-issue-acceptance.json'
+      - 'scripts/open-issue-acceptance.mjs'
+      - 'scripts/open-issue-acceptance.test.mjs'
+      - '.github/workflows/open-issue-acceptance.yml'
+permissions:
+  contents: read
+  issues: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/open-issue-acceptance.test.mjs
+      - name: Validate acceptance registry
+        run: node scripts/open-issue-acceptance.mjs
+      - name: Compare against actual open issues (read-only)
+        if: github.event_name != 'pull_request'
+        run: node scripts/open-issue-acceptance.mjs --live
