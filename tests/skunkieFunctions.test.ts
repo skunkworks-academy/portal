@@ -36,6 +36,7 @@ describe("Skunky metered provider boundary", () => {
     expect(JSON.parse(String(send.mock.calls[0][1]?.body)).max_tokens).toBe(900);
     expect(ledger.settle).toHaveBeenCalledWith(principal, reservation, { inputTokens: 100, outputTokens: 20 });
     expect(result.jsonBody).toMatchObject({ reply: "A useful explanation.", budget: { limitUsd: 1, remainingUsd: 0.999928, exhausted: false } });
+    expect(result.headers).toMatchObject({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
     expect(JSON.stringify(result)).not.toMatch(/private-key|private@example|hashed/);
   });
   it("denies unauthenticated calls before storage or provider", async () => {

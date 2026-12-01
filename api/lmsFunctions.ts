@@ -1,7 +1,7 @@
 import { DefaultAzureCredential } from "@azure/identity";
 import { app, type HttpRequest } from "@azure/functions";
 import { requireUser, hasPortalRole } from "./auth.js";
-import { failure, json, readJson, HttpError } from "./http.js";
+import { privateFailure as failure, privateJson as json, readJson, HttpError } from "./http.js";
 import { LmsService, type LmsContext, type LmsRole } from "./lmsDomain.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
 import { ownLearnerContext } from "./learnerCapability.js";

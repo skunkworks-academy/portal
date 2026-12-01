@@ -54,3 +54,29 @@ export async function readJson<T>(request: HttpRequest): Promise<T> {
     throw new HttpError(400, "Request body must be valid JSON.");
   }
 }
+
+/** Sensitive learner, identity-bound and AI responses must not be stored by
+ * browsers, intermediaries, or shared proxies, including on error paths. */
+export function privateResponse(response: HttpResponseInit): HttpResponseInit {
+  return {
+    ...response,
+    headers: {
+      ...(response.headers ?? {}),
+      "Cache-Control": "private, no-store",
+      "Pragma": "no-cache",
+      "X-Content-Type-Options": "nosniff"
+    }
+  };
+}
+export function privateJson(request: HttpRequest, body: unknown, status = 200): HttpResponseInit {
+  return privateResponse(json(request, body, status));
+}
+export function privateEmpty(request: HttpRequest, status = 204): HttpResponseInit {
+  return privateResponse(empty(request, status));
+}
+/** Unknown implementation exceptions must never expose provider, storage, or
+ * user-specific messages to a browser; explicit typed 4xx/5xx remain stable. */
+export function privateFailure(request: HttpRequest, error: unknown): HttpResponseInit {
+  const safe = error instanceof HttpError ? error : new HttpError(500, "Unexpected server error");
+  return privateResponse(failure(request, safe));
+}
