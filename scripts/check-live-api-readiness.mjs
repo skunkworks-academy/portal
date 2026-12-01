@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 export const PUBLIC_API = "https://api.skunkworksacademy.com/api";
 export const AZURE_API = "https://skunkworks-academy-portal-api-za.azurewebsites.net/api";
-export const MAX_ATTEMPTS = 24;
+export const MAX_ATTEMPTS = 10;
 const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
 
 async function request(fetcher,url){
@@ -9,7 +9,7 @@ async function request(fetcher,url){
     return await fetcher(url,{
       method:"GET",redirect:"error",cache:"no-store",
       headers:{Accept:"application/json"},
-      signal:AbortSignal.timeout(15000)
+      signal:AbortSignal.timeout(8000)
     });
   } catch { return null; }
 }
@@ -40,7 +40,7 @@ export async function isCheckoutAvailable(fetcher=fetch) {
 }
 /** Temporary 404/503 during rolling deployment is recoverable; persistent
  * errors always fail. No response bodies, tokens or profile data are logged. */
-export async function verifyWithRetries(check,{attempts=MAX_ATTEMPTS,sleep=delay,waitMs=5000}={}) {
+export async function verifyWithRetries(check,{attempts=MAX_ATTEMPTS,sleep=delay,waitMs=3000}={}) {
   if(!Number.isSafeInteger(attempts)||attempts<1||attempts>MAX_ATTEMPTS)throw Error("Invalid retry bound");
   for(let i=1;i<=attempts;i++){
     if(await check())return {ok:true,attempts:i};
