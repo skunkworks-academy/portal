@@ -29,7 +29,11 @@ export async function isCheckoutAvailable(fetcher=fetch) {
     if(!reply || reply.status!==200)continue;
     try{
       const body=await reply.text();
-      if(body.length<=16384 && body.includes('"starter-monthly"'))return true;
+      if (body.length > 16384) continue;
+      const data = JSON.parse(body);
+      if (Array.isArray(data) && data.some(plan =>
+        plan && typeof plan === "object" && plan.id === "starter-monthly" &&
+        plan.entitlement === "academy.starter")) return true;
     }catch {/* missing/invalid body is not success */}
   }
   return false;
