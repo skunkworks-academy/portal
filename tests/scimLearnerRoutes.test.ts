@@ -64,3 +64,32 @@ describe("SCIM learner deprovisioning", () => {
     expect(response.status).toBe(401);expect(mocks.list).not.toHaveBeenCalled();
   });
 });
+
+const partnerTenant = "aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa";
+const partnerPartition = "entra-" + partnerTenant;
+function configurePartner() {
+  vi.stubEnv("ACADEMY_PARTNER_LEARNER_TENANT_ID", partnerTenant);
+  vi.stubEnv("SCIM_ENABLED", "true");
+  vi.stubEnv("SCIM_PUBLIC_BASE_URL", "https://example.invalid/api/scim/v2");
+  vi.stubEnv("SCIM_TOKEN_SIGNING_KEY", Buffer.alloc(32, 1).toString("base64url"));
+  vi.stubEnv("SCIM_CLIENTS_JSON", JSON.stringify([{clientId:"partner",organizationId:partnerPartition,
+    entraTenantId:partnerTenant,enabled:true,secretHashes:[{salt:"a".repeat(32),hash:"b".repeat(128),expiresAt:"2099-01-01T00:00:00Z"}]}]));
+  vi.stubEnv("SCIM_ENFORCE_PROVISIONED_USERS", "false");
+  mocks.user.mockResolvedValue({tenantId:partnerTenant,subject:partnerTenant+":"+subject,directoryObjectId:subject,roles:[]});
+}
+describe("approved external partner private learner routes", () => {
+  const partnerNames = names.filter(name => name !== "careerApplicationsList");
+  it.each(partnerNames)("denies inactive partner on %s despite disabled global enforcement", async name => {
+    configurePartner();
+    mocks.list.mockResolvedValue([{...entry,organizationId:partnerPartition,active:false}]);
+    expect((await mocks.routes.get(name)!.handler(request)).status).toBe(403);
+    expect(mocks.list).toHaveBeenCalledWith("scimUsers",partnerPartition+":");
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+  it.each(partnerNames)("allows provisioned partner on %s using namespaced learner storage", async name => {
+    configurePartner();
+    mocks.list.mockResolvedValue([{...entry,organizationId:partnerPartition,active:true}]);
+    expect((await mocks.routes.get(name)!.handler(request)).status).toBe(200);
+    expect(mocks.get.mock.calls[0][1]).toBe("academy:"+partnerTenant+":"+subject);
+  });
+});

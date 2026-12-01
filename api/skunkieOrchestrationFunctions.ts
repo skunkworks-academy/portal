@@ -12,7 +12,7 @@ const credential = new DefaultAzureCredential();
 export async function skunkieRequestContext(request: HttpRequest) {
   const principal = await requireUser(request);
   const home = process.env.ENTRA_TENANT_ID ?? "338a8916-80d9-467c-a94a-7f61d04ef7d5";
-  const membership = academyLearnerMembership(principal, home);
+  const membership = academyLearnerMembership(principal, home, "Academy organization membership is not provisioned for this Microsoft account.");
   const organizationId = process.env.LMS_HOME_ORGANIZATION_ID;
   const endpoint = process.env.LMS_COSMOS_ENDPOINT;
   const database = process.env.LMS_COSMOS_DATABASE;

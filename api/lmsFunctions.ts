@@ -19,7 +19,7 @@ function scopedStore() {
 async function context(request: HttpRequest) {
   const principal = await requireUser(request);
   const home = process.env.ENTRA_TENANT_ID ?? "338a8916-80d9-467c-a94a-7f61d04ef7d5";
-  const membership = academyLearnerMembership(principal, home);
+  const membership = academyLearnerMembership(principal, home, "LMS organization membership not provisioned.");
   const organizationId = process.env.LMS_HOME_ORGANIZATION_ID;
   if (!organizationId) throw new HttpError(503, "LMS organization is not configured.");
   let role: LmsRole = "student";

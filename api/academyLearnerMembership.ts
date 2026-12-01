@@ -9,7 +9,8 @@ const consumer = "9188040d-6c67-4c5b-b112-36a304b66dad";
 type Membership = { kind: "home" } | { kind: "partner"; tenantId: string; objectId: string };
 
 /** An authenticated public account is not, by itself, an Academy LMS member. */
-export function academyLearnerMembership(principal: Principal, homeTenant: string): Membership {
+export function academyLearnerMembership(principal: Principal, homeTenant: string,
+  denial = "Academy learner membership is not provisioned."): Membership {
   const home = homeTenant.toLowerCase();
   const tenantId = principal.tenantId?.toLowerCase();
   if (home && tenantId === home) return { kind: "home" };
@@ -18,7 +19,7 @@ export function academyLearnerMembership(principal: Principal, homeTenant: strin
   if (!home || !approved || !guid.test(approved) || approved === consumer
     || tenantId !== approved || !objectId || !guid.test(objectId)
     || principal.subject.toLowerCase() !== approved + ":" + objectId) {
-    throw new HttpError(403, "Academy learner membership not provisioned.");
+    throw new HttpError(403, denial);
   }
   return { kind: "partner", tenantId: approved, objectId };
 }

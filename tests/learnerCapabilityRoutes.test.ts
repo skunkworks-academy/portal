@@ -143,3 +143,30 @@ describe("explicit Student capability on own-learner routes", () => {
     expect(mocks.reads).not.toHaveBeenCalled();
   });
 });
+
+describe("directory-provisioned partner LMS access", () => {
+  const partner = "aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa";
+  const oid = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const partition = "entra-" + partner;
+  function partnerSetup(active: boolean) {
+    vi.stubEnv("ACADEMY_PARTNER_LEARNER_TENANT_ID",partner);
+    vi.stubEnv("SCIM_ENABLED","true");
+    vi.stubEnv("SCIM_PUBLIC_BASE_URL","https://example.invalid/api/scim/v2");
+    vi.stubEnv("SCIM_TOKEN_SIGNING_KEY",Buffer.alloc(32,1).toString("base64url"));
+    vi.stubEnv("SCIM_CLIENTS_JSON",JSON.stringify([{clientId:"partner",organizationId:partition,entraTenantId:partner,enabled:true,secretHashes:[{salt:"a".repeat(32),hash:"b".repeat(128),expiresAt:"2099-01-01T00:00:00Z"}]}]));
+    vi.stubEnv("SCIM_ENFORCE_PROVISIONED_USERS","false");
+    mocks.user.mockResolvedValue({...user([],partner+":"+oid,partner),directoryObjectId:oid});
+    mocks.records.set("scimUsers/"+partition+":test",{organizationId:partition,externalId:oid,active});
+  }
+  it("permits only published catalogue and own enrolment; denies privileged operations and subsequent revoked access",async()=>{
+    partnerSetup(true);
+    expect(data(await call("lmsMyCoursesList")).map((course:any)=>course.id)).toEqual(["networking"]);
+    expect((await call("lmsCoursesCreate",{title:"forged",description:"forged"})).status).toBe(403);
+    expect((await call("lmsEnrol")).status).toBe(200);
+    expect(data(await call("lmsMyEnrolments"))[0].learnerSubject).toBe(partner+":"+oid);
+    expect((await call("skunkieLearningContext")).status).toBe(200);
+    partnerSetup(false);
+    expect((await call("lmsMyEnrolments")).status).toBe(403);
+    expect((await call("skunkieLearningContext")).status).toBe(403);
+  });
+});
