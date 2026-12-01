@@ -56,6 +56,8 @@ export interface Principal {
   name: string;
   email: string;
   tenantId?: string;
+  /** Immutable Entra directory object ID, when present in a verified token. */
+  directoryObjectId?: string;
   roles: string[];
 }
 
@@ -88,6 +90,7 @@ export async function requireUser(request: HttpRequest): Promise<Principal> {
     name: String(payload.name ?? ""),
     email: String(payload.preferred_username ?? payload.email ?? ""),
     tenantId: identity.tenantId,
+    ...(typeof payload.oid === "string" && tenantIdPattern.test(payload.oid) ? { directoryObjectId: payload.oid.toLowerCase() } : {}),
     // External tenants cannot assign themselves trusted Academy app roles.
     roles: identity.tenantId === config.entraTenantId.toLowerCase() ? roles : []
   };

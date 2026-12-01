@@ -1,3 +1,4 @@
+import { validLearnerSubject } from "./learnerSubject.js";
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./http.js";
 import { LmsService, type LmsContext, type LmsStore } from "./lmsDomain.js";
@@ -19,7 +20,7 @@ export class SkunkieOrchestrationService {
   private lms: LmsService;
   constructor(private store: LmsStore) { this.lms = new LmsService(store); }
   private prefix(ctx: LmsContext) {
-    if (ctx.role !== "student" || !ctx.principal.tenantId || !safeId(ctx.organizationId) || !safeId(ctx.principal.subject)) throw new HttpError(403, "Provisioned Academy learner required.");
+    if (ctx.role !== "student" || !ctx.principal.tenantId || !safeId(ctx.organizationId) || !validLearnerSubject(ctx.principal)) throw new HttpError(403, "Provisioned Academy learner required.");
     return `${ctx.organizationId}:${ctx.principal.subject}:`;
   }
   async context(ctx: LmsContext): Promise<SkunkieContext> {

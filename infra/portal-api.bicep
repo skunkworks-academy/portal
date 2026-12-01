@@ -31,6 +31,7 @@ param sharePointSitePath string = '/sites/InstructorPortal'
 param jobsDataverseUrl string = 'https://sw.crm14.dynamics.com'
 @description('Verified Entra tenant ID for dedicated Jobs Dataverse environment; blank until approved.')
 param jobsDataverseTenantId string = ''
+param academyPartnerLearnerTenantId string = ''
 param jobsDataversePrefix string = ''
 param jobsDataverseClientId string = ''
 param jobsDataverseSecretUri string = ''
@@ -202,6 +203,10 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'LMS_COSMOS_CONTAINER'
           value: lmsContainer.name
+        }
+        {
+          name: 'ACADEMY_PARTNER_LEARNER_TENANT_ID'
+          value: academyPartnerLearnerTenantId
         }
         {
           name: 'LMS_HOME_ORGANIZATION_ID'

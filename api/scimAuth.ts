@@ -39,6 +39,11 @@ function clients(): ProvisioningClient[] {
       || !guid.test(c.entraTenantId) || typeof c.enabled !== "boolean"
       || !Array.isArray(c.secretHashes) || c.secretHashes.length < 1 || c.secretHashes.length > 3
       || known.has(c.clientId)) throw new ScimError(503, "SCIM client registry invalid: tenant/client configuration.");
+    // Reserved provisioning partitions are permanently bound to their directory.
+    if (c.organizationId.toLowerCase().startsWith("entra-")
+      && c.organizationId !== "entra-" + c.entraTenantId.toLowerCase()) {
+      throw new ScimError(503, "SCIM directory partition binding invalid.");
+    }
     known.add(c.clientId);
     for (const s of c.secretHashes) {
       if (!s || typeof s.salt !== "string" || s.salt.length !== 32 || !hex.test(s.salt)
@@ -55,6 +60,16 @@ function liveSecret(hash: SecretHash, secret: string): boolean {
   const expected = Buffer.from(hash.hash, "hex");
   const candidate = scryptSync(secret, Buffer.from(hash.salt, "hex"), 64);
   return timingSafeEqual(candidate, expected);
+}
+/** Require a live provisioning client bound to the immutable directory partition. */
+export function requirePartnerScimBinding(tenantId: string) {
+  settings();
+  const organizationId = "entra-" + tenantId.toLowerCase();
+  if (!guid.test(tenantId) || !clients().some(c => c.enabled && c.organizationId === organizationId
+    && c.entraTenantId.toLowerCase() === tenantId.toLowerCase())) {
+    throw new ScimError(503, "Partner directory provisioning is not configured.");
+  }
+  return organizationId;
 }
 export function scimConfig() {
   const { base } = settings();

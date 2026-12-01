@@ -40,6 +40,9 @@ param jobsDataverseUrl string = 'https://sw.crm14.dynamics.com'
 @description('Verified Microsoft Entra Directory ID for the dedicated Jobs environment; do not copy an application or partner listing ID.')
 param jobsDataverseTenantId string = ''
 
+@description('Verified partner Entra directory for provisioned Academy learners; blank disables cross-directory LMS admission.')
+param academyPartnerLearnerTenantId string = ''
+
 @description('Publisher prefix of the installed Jobs solution.')
 param jobsDataversePrefix string = ''
 param jobsDataverseClientId string = ''
@@ -67,6 +70,7 @@ module portalApi './portal-api.bicep' = {
     sharePointSitePath: sharePointSitePath
     jobsDataverseUrl: jobsDataverseUrl
     jobsDataverseTenantId: jobsDataverseTenantId
+    academyPartnerLearnerTenantId: academyPartnerLearnerTenantId
     jobsDataversePrefix: jobsDataversePrefix
     jobsDataverseClientId: jobsDataverseClientId
     jobsDataverseSecretUri: jobsDataverseSecretUri

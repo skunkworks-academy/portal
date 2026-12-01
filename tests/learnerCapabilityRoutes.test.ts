@@ -143,3 +143,45 @@ describe("explicit Student capability on own-learner routes", () => {
     expect(mocks.reads).not.toHaveBeenCalled();
   });
 });
+
+describe("directory-provisioned partner LMS access", () => {
+  const partner = "aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa";
+  const oid = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const partition = "entra-" + partner;
+  function partnerSetup(active: boolean) {
+    vi.stubEnv("ACADEMY_PARTNER_LEARNER_TENANT_ID",partner);
+    vi.stubEnv("SCIM_ENABLED","true");
+    vi.stubEnv("SCIM_PUBLIC_BASE_URL","https://example.invalid/api/scim/v2");
+    vi.stubEnv("SCIM_TOKEN_SIGNING_KEY",Buffer.alloc(32,1).toString("base64url"));
+    vi.stubEnv("SCIM_CLIENTS_JSON",JSON.stringify([{clientId:"partner",organizationId:partition,entraTenantId:partner,enabled:true,secretHashes:[{salt:"a".repeat(32),hash:"b".repeat(128),expiresAt:"2099-01-01T00:00:00Z"}]}]));
+    vi.stubEnv("SCIM_ENFORCE_PROVISIONED_USERS","false");
+    mocks.user.mockResolvedValue({...user([],partner+":"+oid,partner),directoryObjectId:oid});
+    mocks.records.set("scimUsers/"+partition+":test",{organizationId:partition,externalId:oid,active});
+  }
+  it("permits only published catalogue and own enrolment; denies privileged operations and subsequent revoked access",async()=>{
+    partnerSetup(true);
+    expect(data(await call("lmsMyCoursesList")).map((course:any)=>course.id)).toEqual(["networking"]);
+    expect((await call("lmsCoursesCreate",{title:"forged",description:"forged"})).status).toBe(403);
+    expect((await call("lmsEnrol")).status).toBe(200);
+    expect(data(await call("lmsMyEnrolments"))[0].learnerSubject).toBe(partner+":"+oid);
+    expect((await call("lmsMyCourseLessons")).status).toBe(200);
+    expect((await call("lmsLessonComplete")).status).toBe(200);
+    expect((await call("lmsAssessmentSubmit",{answers:{q:1}})).status).toBe(200);
+    expect(data(await call("lmsMyProgress")).completedLessonIds).toEqual(["lesson-a"]);
+    expect((await call("skunkieLearningContext")).status).toBe(200);
+    const session = await call("skunkieNetworkingAssess",practice);
+    expect(session.status).toBe(200);
+    expect((await call("skunkieActivityEvaluate",{answer:1},{courseId:"networking",lessonId:"lesson-a",assessmentId:"quiz",sessionId:data(session).id})).status).toBe(200);
+    // A different verified subject cannot inherit the original learner's enrolment.
+    const second = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    mocks.records.set("scimUsers/"+partition+":second",{organizationId:partition,externalId:second,active:true});
+    mocks.user.mockResolvedValue({...user([],partner+":"+second,partner),directoryObjectId:second});
+    expect(data(await call("lmsMyEnrolments"))).toEqual([]);
+    expect((await call("lmsMyProgress")).status).toBe(403);
+    expect(data(await call("skunkieLearningContext")).sessions).toEqual([]);
+    expect((await call("skunkieActivityEvaluate",{answer:1},{courseId:"networking",lessonId:"lesson-a",assessmentId:"quiz",sessionId:data(session).id})).status).toBe(404);
+    partnerSetup(false);
+    expect((await call("lmsMyEnrolments")).status).toBe(403);
+    expect((await call("skunkieLearningContext")).status).toBe(403);
+  });
+});
