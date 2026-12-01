@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { auditJobsReadiness, HEALTH_URL, PROTECTED_URL, summary } from "../scripts/jobs-readiness-audit.mjs";
 const json = (status, payload, cache = "no-store") =>
