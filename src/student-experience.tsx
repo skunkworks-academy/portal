@@ -14,6 +14,7 @@ import {
 import { SKUNKIE_AVATAR_SRC } from "./skunkie-assets";
 import { SkunkieOrchestrationPanel } from "./skunkie/SkunkieOrchestrationPanel";
 import { skunkworksTenantId } from "./authConfig";
+import { isAcademyLearnerTenant } from "./academy-tenant-policy";
 import { LmsWorkspace } from "./lms-workspace";
 import { CourseDiscovery } from "./CourseDiscovery";
 import { loadAcademyCatalogue } from "./course-discovery";
@@ -95,7 +96,7 @@ export function StudentExperience({
   const account = accounts[0];
   const sidebar = usePortalSidebar();
   const accountId = account?.homeAccountId ?? "";
-  const canSyncAcademyAccount = profile?.tenantId?.toLowerCase() === skunkworksTenantId.toLowerCase();
+  const canSyncAcademyAccount = isAcademyLearnerTenant(profile?.tenantId, skunkworksTenantId);
   // Private pilot is opt-in until real authenticated browser acceptance testing is complete.
   const adaptivePilot = !savedLearnerProfile && Boolean(account && profile) && (
     import.meta.env.VITE_ENABLE_SKUNKIE_ADAPTIVE === "true" ||

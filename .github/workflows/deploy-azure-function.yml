@@ -132,7 +132,7 @@ jobs:
             echo "JOBS_DATAVERSE_TENANT_ID must be a verified Entra Directory ID (UUID)." >&2
             exit 1
           fi
-          if [[ -n "${JOBS_DATAVERSE_URL:-}" && "${JOBS_DATAVERSE_URL}" != 'https://sw.crm14.dynamics.com' ]]; then
+          if [[ -n "${JOBS_DATAVERSE_URL:-}" && "${JOBS_DATAVERSE_URL%/}" != 'https://sw.crm14.dynamics.com' ]]; then
             echo "Refusing a Jobs Dataverse environment other than the dedicated South Africa origin." >&2
             exit 1
           fi
@@ -164,6 +164,9 @@ jobs:
               exit 1
             fi
             az account show --query '{subscription:id,tenant:tenantId,name:name}' -o json
+
+      - name: Verify Dataverse tenant independently of the Azure hosting subscription
+        run: node scripts/resolve-jobs-dataverse-tenant.mjs
 
       - name: Check recent Academy profile save outcomes
         continue-on-error: true

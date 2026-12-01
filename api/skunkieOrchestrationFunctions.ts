@@ -7,12 +7,13 @@ import { SkunkieOrchestrationService } from "./skunkieOrchestration.js";
 import { privateFailure as failure, HttpError, privateJson as json, readJson } from "./http.js";
 import { ownLearnerContext } from "./learnerCapability.js";
 import { requireActiveScimUser } from "./scimAccess.js";
+import { requireAcademyLearnerMembership } from "./academyLearnerMembership.js";
 
 const credential = new DefaultAzureCredential();
 export async function skunkieRequestContext(request: HttpRequest) {
   const principal = await requireUser(request);
   const home = process.env.ENTRA_TENANT_ID ?? "338a8916-80d9-467c-a94a-7f61d04ef7d5";
-  if (principal.tenantId?.toLowerCase() !== home.toLowerCase()) throw new HttpError(403, "Academy organization membership is not provisioned for this Microsoft account.");
+  const membership = requireAcademyLearnerMembership(principal, home, "Academy organization membership is not provisioned for this Microsoft account.");
   const organizationId = process.env.LMS_HOME_ORGANIZATION_ID;
   const endpoint = process.env.LMS_COSMOS_ENDPOINT;
   const database = process.env.LMS_COSMOS_DATABASE;
@@ -20,7 +21,7 @@ export async function skunkieRequestContext(request: HttpRequest) {
   if (!organizationId || !endpoint || !database || !container) throw new HttpError(503, "Skunky learner storage is not configured.");
   const store = new CosmosLmsStore(endpoint, database, container, async () => (await credential.getToken("https://cosmos.azure.com/.default")).token);
   await requireActiveScimUser(store, organizationId, principal.subject);
-  const role = hasPortalRole(principal, ["Portal.Staff", "Portal.Admin"]) ? "staff" : hasPortalRole(principal, ["Portal.Instructor"]) ? "instructor" : "student";
+  const role = membership === "home" && hasPortalRole(principal, ["Portal.Staff", "Portal.Admin"]) ? "staff" : membership === "home" && hasPortalRole(principal, ["Portal.Instructor"]) ? "instructor" : "student";
   const ctx: LmsContext = { principal, organizationId, role };
   return { service: new SkunkieOrchestrationService(store), ctx };
 }
