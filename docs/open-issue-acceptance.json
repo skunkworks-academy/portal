@@ -1,0 +1,115 @@
+{
+  "schema": "skunkworks-academy/open-issue-acceptance/v1",
+  "reviewedAt": "2026-12-01",
+  "repositories": [
+    "skunkworks-academy/portal",
+    "skunkworks-academy/jobs"
+  ],
+  "issues": [
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 73,
+      "summary": "Enrolment and SharePoint data-plane acceptance",
+      "gate": "live-learner-and-instructor-cross-role",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 112,
+      "summary": "Same-origin Identity BFF staging routing",
+      "gate": "azure-front-door-entra-and-session-acceptance",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 114,
+      "summary": "PayPal one-time payments and fulfilment",
+      "gate": "merchant-skus-refunds-and-sandbox-approval",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 115,
+      "summary": "Maria five-course fulfilment pilot",
+      "gate": "five-skus-merchant-and-entitlement-approval",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 118,
+      "summary": "AI catalogue approval and entitlements",
+      "gate": "editorial-commercial-and-secure-entitlement-proof",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 121,
+      "summary": "Protected AI lesson content",
+      "gate": "private-migration-and-direct-url-denial-proof",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 122,
+      "summary": "Occupational Skills authenticated progress",
+      "gate": "cross-repository-sync-and-learner-isolation",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 128,
+      "summary": "External Microsoft account sign-up",
+      "gate": "live-entra-guest-and-personal-acceptance",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 138,
+      "summary": "Skunkie Azure OpenAI production response",
+      "gate": "real-home-tenant-mobile-chat-and-provider-proof",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 140,
+      "summary": "LMS Cosmos production isolation",
+      "gate": "real-two-learner-enrolment-and-recovery-proof",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 142,
+      "summary": "Optional adaptive learner discovery",
+      "gate": "consent-based-mobile-profile-and-progress-acceptance",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 148,
+      "summary": "Skunkie cognitive core lifecycle",
+      "gate": "course-entitlement-content-and-governed-generation-proof",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 150,
+      "summary": "Skunkie first-interaction onboarding",
+      "gate": "first-login-and-returning-learner-mobile-acceptance",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/portal",
+      "number": 164,
+      "summary": "SCIM non-gallery provisioning",
+      "gate": "tenant-scoped-deprovision-and-load-pilot",
+      "closure": "evidence-required"
+    },
+    {
+      "repository": "skunkworks-academy/jobs",
+      "number": 16,
+      "summary": "Jobs Dataverse candidate storage",
+      "gate": "verified-south-africa-environment-tenant-and-app-user",
+      "closure": "evidence-required"
+    }
+  ]
+}
