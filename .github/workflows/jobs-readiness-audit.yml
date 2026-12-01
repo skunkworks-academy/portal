@@ -26,8 +26,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install pinned test dependencies
+        run: npm ci
       - name: Validate fail-closed audit and sanitized output
-        run: node --test tests/jobs-readiness-audit.test.mjs
+        run: npx vitest run tests/jobs-readiness-audit.test.mjs
       - name: Probe public production health and auth without credentials
         if: github.event_name != 'pull_request'
         run: node scripts/jobs-readiness-audit.mjs
