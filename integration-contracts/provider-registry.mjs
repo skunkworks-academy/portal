@@ -5,7 +5,12 @@ export function evaluateOperation({tenantId, role, subscriptionActive, connectio
   if (subscriptionActive !== true) return 'denied';
   if (!connection || connection.tenantId !== tenantId || connection.enabled !== true || !providers.includes(connection.provider)) return 'denied';
   if (!capabilities.includes(capability)) return 'denied';
-  if (connection.verifiedCapabilities?.includes(capability) !== true) return 'manual_required';
+  // Provider attestations must be an exact, validated capability list.
+  // A string, object or partial substring is not a verified integration.
+  if (connection.verifiedCapabilities !== undefined &&
+      (!Array.isArray(connection.verifiedCapabilities) ||
+       connection.verifiedCapabilities.some(name => !capabilities.includes(name)))) return 'denied';
+  if (!connection.verifiedCapabilities?.includes(capability)) return 'manual_required';
   return 'eligible_for_dispatch';
 }
 // Inputs must be derived from authenticated server-side records, never caller claims.
