@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 // Adapter for the existing CosmosLmsStore interface; no network client or
 // credential material is created here. Use only with a verified server scope.
 const collection = 'provider-connections-v1';
@@ -61,7 +63,11 @@ export function createConnectionStore(store) {
       checked(existing?.value, tenantId, connectionId);
       if (existing.value.version !== expectedVersion) return false;
       if (typeof existing.etag !== 'string' || !/^["A-Za-z0-9_=-]+$/.test(existing.etag)) throw unavailable();
-      return write(() => store.putIfMatch(collection, k, record, existing.etag));
+      // This adapter currently supports disabling only. Activation and credential
+      // changes require a separately verified server-side lifecycle.
+      const disabled = { ...existing.value, enabled: false, verifiedCapabilities: [], version: expectedVersion + 1 };
+      if (!isDeepStrictEqual(record, disabled)) throw unavailable();
+      return write(() => store.putIfMatch(collection, k, disabled, existing.etag));
     }
   };
 }
