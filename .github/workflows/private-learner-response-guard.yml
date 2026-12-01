@@ -27,6 +27,8 @@ jobs:
       - run: npm ci
       - name: Run focused privacy, LMS and Skunkie regressions
         run: npx vitest run tests/privateApiResponsePolicy.test.ts tests/privateLearningRead.test.ts tests/skunkieFunctions.test.ts tests/lmsAuthenticationOrder.test.ts
+      - name: Verify bounded production profile startup probe (mocked)
+        run: bash scripts/test-profile-route-probe.sh
       - name: Compile Azure Functions
         run: npm run build:api
       - name: Build portal
