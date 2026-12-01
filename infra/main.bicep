@@ -37,6 +37,9 @@ param sharePointSitePath string = '/sites/InstructorPortal'
 @allowed(['https://sw.crm14.dynamics.com'])
 param jobsDataverseUrl string = 'https://sw.crm14.dynamics.com'
 
+@description('Verified Microsoft Entra Directory ID for the dedicated Jobs environment; do not copy an application or partner listing ID.')
+param jobsDataverseTenantId string = ''
+
 @description('Publisher prefix of the installed Jobs solution.')
 param jobsDataversePrefix string = ''
 param jobsDataverseClientId string = ''
@@ -63,6 +66,7 @@ module portalApi './portal-api.bicep' = {
     sharePointHostname: sharePointHostname
     sharePointSitePath: sharePointSitePath
     jobsDataverseUrl: jobsDataverseUrl
+    jobsDataverseTenantId: jobsDataverseTenantId
     jobsDataversePrefix: jobsDataversePrefix
     jobsDataverseClientId: jobsDataverseClientId
     jobsDataverseSecretUri: jobsDataverseSecretUri
