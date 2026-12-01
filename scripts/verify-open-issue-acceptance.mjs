@@ -5,8 +5,16 @@ import { auditOpenIssues, validateManifest } from "./open-issue-acceptance.mjs";
 const data=JSON.parse(readFileSync(new URL("../docs/open-issue-acceptance.json",import.meta.url),"utf8"));
 test("every known open issue has a unique release acceptance gate",()=>{
   assert.deepEqual(validateManifest(data),[]);
-  assert.equal(data.issues.length,15);
-  assert.deepEqual(data.issues.filter(x=>x.repository==="skunkworks-academy/jobs").map(x=>x.number),[16]);
+  const refs=new Set(data.issues.map(x=>x.repository+"#"+x.number));
+  // Regression baseline, not a permanently frozen issue count.
+  const baseline=[73,112,114,115,118,121,122,128,138,140,142,148,150,164]
+    .map(n=>"skunkworks-academy/portal#"+n);
+  baseline.push("skunkworks-academy/jobs#16");
+  for(const ref of baseline)assert.ok(refs.has(ref),"Missing initial acceptance gate: "+ref);
+});
+test("detects missing repositories instead of falsely reporting their issues closed",()=>{
+  const missing={...data,repositories:["skunkworks-academy/portal"]};
+  assert.ok(validateManifest(missing).some(x=>x.includes("Repository coverage")));
 });
 test("rejects fake acceptance or duplicate records",()=>{
   const dup={...data,issues:[...data.issues,data.issues[0]]};
