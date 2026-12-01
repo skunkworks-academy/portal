@@ -146,3 +146,19 @@ describe("Skunky metered provider boundary", () => {
     expect((await handlers().chat(request(), context)).status).toBe(503);
   });
 });
+
+describe("Skunkie SCIM deprovisioning gate", () => {
+  it("denies status and chat before reading AI budget or sending a prompt", async () => {
+    const requireProvisioned = vi.fn(async () => { throw new HttpError(403, "Provisioning revoked"); });
+    const guarded = createSkunkieHandlers({ authenticate, settings, budget: () => ledger, send, requireProvisioned });
+    const status = await guarded.status(request());
+    const chat = await guarded.chat(request(), context);
+    expect(status.status).toBe(403); expect(chat.status).toBe(403);
+    expect(status.headers).toMatchObject({ "Cache-Control": "private, no-store" });
+    expect(chat.headers).toMatchObject({ "Cache-Control": "private, no-store" });
+    expect(requireProvisioned).toHaveBeenCalledTimes(2);
+    expect(ledger.read).not.toHaveBeenCalled();
+    expect(ledger.reserve).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+});

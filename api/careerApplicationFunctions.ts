@@ -2,6 +2,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { app, type HttpRequest, type HttpResponseInit } from "@azure/functions";
 import { requireUser } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
+import { requireActiveScimUser } from "./scimAccess.js";
 import { empty, failure, HttpError, json, readJson } from "./http.js";
 import { careerSlotFromId, reserveCareerApplication, validateCareerCreate, validateCareerId, validateCareerStatus, type CareerApplication } from "./careerApplicationDomain.js";
 
@@ -26,6 +27,7 @@ async function careerContext(request: HttpRequest) {
   const store = new CosmosLmsStore(endpoint, database, container, async () =>
     (await credential.getToken("https://cosmos.azure.com/.default")).token);
   // Subject is already validated and tenant-namespaced by requireUser.
+  await requireActiveScimUser(store, organization, principal.subject);
   const ownerPrefix = organization + ":" + principal.subject + ":";
   return { store, ownerPrefix };
 }
