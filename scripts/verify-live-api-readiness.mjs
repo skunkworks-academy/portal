@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PUBLIC_API,AZURE_API,MAX_ATTEMPTS,isHealthy,isCheckoutAvailable,verifyWithRetries,checkLiveApi } from "./check-live-api-readiness.mjs";
 const health=Response.json({ok:true});
-const plans=Response.json([{id:"starter-monthly",entitlement:"academy.starter"}]);
+const plans=()=>Response.json([{id:"starter-monthly",entitlement:"academy.starter"}]);
 const fail=(code=404)=>new Response("not yet registered",{status:code});
 const fixtures=(sequence)=>{
   const seen=[];
@@ -48,7 +48,7 @@ test("transient health 404 then success and one valid Azure plans origin",async(
   let calls=0;
   const {fetcher}=fixtures(url=>{
     if(url.endsWith("/health"))return ++calls>=3?Response.json({ok:true}):fail(404);
-    return url.startsWith(PUBLIC_API)?fail(503):plans;
+    return url.startsWith(PUBLIC_API)?fail(503) :plans();
   });
   const result=await checkLiveApi(fetcher,{attempts:5,sleep:async()=>{}});
   assert.equal(result.ok,true);
