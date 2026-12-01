@@ -2,7 +2,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { app, type HttpRequest } from "@azure/functions";
 import { requireUser } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
-import { empty, failure, HttpError, json, readJson } from "./http.js";
+import { privateEmpty as empty, privateFailure as failure, HttpError, privateJson as json, readJson } from "./http.js";
 
 const credential = new DefaultAzureCredential();
 const collection = "learner-preferences-v1";

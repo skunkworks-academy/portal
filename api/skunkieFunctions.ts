@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
 import { requireUser, hasPortalRole, portalRoleFromPrincipal, type Principal } from "./auth.js";
-import { failure, json, readJson, HttpError } from "./http.js";
+import { privateFailure as failure, privateJson as json, readJson, HttpError } from "./http.js";
 import { isSkunkieConfigured, isSkunkieBudgetStorageConfigured, SKUNKIE_MAX_INPUT_TOKENS, SKUNKIE_MAX_OUTPUT_TOKENS, SKUNKIE_MODEL_VERSION } from "./skunkieReadiness.js";
 import { createSkunkieBudgetService, SKUNKIE_BUDGET_MODEL, skunkieTokenCostNanos, type SkunkieBudgetService, type SkunkieBudgetSnapshot } from "./skunkieBudget.js";
 

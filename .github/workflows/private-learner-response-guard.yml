@@ -1,0 +1,33 @@
+name: Private learner response guard
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/http.ts'
+      - 'api/lmsFunctions.ts'
+      - 'api/skunkieFunctions.ts'
+      - 'api/skunkieAssessmentFunctions.ts'
+      - 'api/learnerPreferencesFunctions.ts'
+      - 'api/skunkieOrchestrationFunctions.ts'
+      - 'tests/privateApiResponsePolicy.test.ts'
+      - 'tests/privateLearningRead.test.ts'
+      - 'tests/skunkieFunctions.test.ts'
+      - '.github/workflows/private-learner-response-guard.yml'
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Run focused privacy, LMS and Skunkie regressions
+        run: npx vitest run tests/privateApiResponsePolicy.test.ts tests/privateLearningRead.test.ts tests/skunkieFunctions.test.ts tests/lmsAuthenticationOrder.test.ts
+      - name: Compile Azure Functions
+        run: npm run build:api
+      - name: Build portal
+        run: npm run build

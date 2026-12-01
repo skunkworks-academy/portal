@@ -4,7 +4,7 @@ import { requireUser, hasPortalRole } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
 import type { LmsContext } from "./lmsDomain.js";
 import { SkunkieOrchestrationService } from "./skunkieOrchestration.js";
-import { failure, HttpError, json, readJson } from "./http.js";
+import { privateFailure as failure, HttpError, privateJson as json, readJson } from "./http.js";
 import { ownLearnerContext } from "./learnerCapability.js";
 import { requireActiveScimUser } from "./scimAccess.js";
 
