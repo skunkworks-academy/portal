@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PUBLIC_API,AZURE_API,MAX_ATTEMPTS,isHealthy,isCheckoutAvailable,verifyWithRetries,checkLiveApi } from "./check-live-api-readiness.mjs";
-const health=Response.json({ok:true});
 const plans=()=>Response.json([{id:"starter-monthly",entitlement:"academy.starter"}]);
 const fail=(code=404)=>new Response("not yet registered",{status:code});
 const fixtures=(sequence)=>{
@@ -22,7 +21,7 @@ test("health requires successful body, not just HTTP 200",async()=>{
   assert.equal(await isHealthy(async()=>Response.json({ok:true})),true);
 });
 test("checkout succeeds with either pinned host and known plan ID",async()=>{
-  const {fetcher,seen}=fixtures(url=>url.startsWith(PUBLIC_API)?fail():plans);
+  const {fetcher,seen}=fixtures(url=>url.startsWith(PUBLIC_API)?fail():plans());
   assert.equal(await isCheckoutAvailable(fetcher),true);
   assert.deepEqual(seen,[PUBLIC_API+"/checkout/plans",AZURE_API+"/checkout/plans"]);
   assert.equal(await isCheckoutAvailable(async()=>Response.json([])),false);
