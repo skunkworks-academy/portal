@@ -49,10 +49,14 @@ export function createConnectionStore(store) {
       return record === null ? null : checked(record, tenantId, connectionId);
     },
     async createIfAbsent(tenantId, record) {
-      const k = key(tenantId, record?.id);
-      checked(record, tenantId, record.id);
-      if (record.version !== 0 || record.enabled !== false || !Array.isArray(record.verifiedCapabilities) || record.verifiedCapabilities.length !== 0) throw unavailable();
-      return write(() => store.put(collection, k, record, { ifAbsent: true }));
+      // Validate and persist the same detached snapshot, even if the caller
+      // mutates its original object while the backend awaits authentication.
+      let snapshot;
+      try { snapshot = structuredClone(record); } catch { throw unavailable(); }
+      const k = key(tenantId, snapshot?.id);
+      checked(snapshot, tenantId, snapshot.id);
+      if (snapshot.version !== 0 || snapshot.enabled !== false || !Array.isArray(snapshot.verifiedCapabilities) || snapshot.verifiedCapabilities.length !== 0) throw unavailable();
+      return write(() => store.put(collection, k, snapshot, { ifAbsent: true }));
     },
     async replaceIfVersion(tenantId, connectionId, expectedVersion, record) {
       const k = key(tenantId, connectionId);
