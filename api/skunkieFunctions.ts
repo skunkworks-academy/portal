@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { DefaultAzureCredential } from "@azure/identity";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
 import { requireUser, hasPortalRole, portalRoleFromPrincipal, type Principal } from "./auth.js";
+import { CosmosLmsStore } from "./lmsCosmosStore.js";
+import { requireActiveScimUser } from "./scimAccess.js";
 import { privateFailure as failure, privateJson as json, readJson, HttpError } from "./http.js";
 import { isSkunkieConfigured, isSkunkieBudgetStorageConfigured, SKUNKIE_MAX_INPUT_TOKENS, SKUNKIE_MAX_OUTPUT_TOKENS, SKUNKIE_MODEL_VERSION } from "./skunkieReadiness.js";
 import { createSkunkieBudgetService, SKUNKIE_BUDGET_MODEL, skunkieTokenCostNanos, type SkunkieBudgetService, type SkunkieBudgetSnapshot } from "./skunkieBudget.js";
@@ -50,7 +53,24 @@ type Dependencies = {
   settings: NodeJS.ProcessEnv;
   budget: () => Pick<SkunkieBudgetService, "read" | "reserve" | "settle">;
   send: typeof fetch;
+  requireProvisioned: (principal: Principal) => Promise<void>;
 };
+async function requireProvisionedSkunkieLearner(principal: Principal): Promise<void> {
+  // A staged, explicitly enabled identity gate. Existing public student
+  // access remains unchanged until the SCIM pilot has passed acceptance.
+  if (process.env.SCIM_ENFORCE_PROVISIONED_USERS !== "true") return;
+  const endpoint = process.env.LMS_COSMOS_ENDPOINT;
+  const database = process.env.LMS_COSMOS_DATABASE;
+  const container = process.env.LMS_COSMOS_CONTAINER;
+  const organization = process.env.LMS_HOME_ORGANIZATION_ID;
+  if (!endpoint || !database || !container || !organization) {
+    throw new HttpError(503, "Learner provisioning storage is not configured.");
+  }
+  const credential = new DefaultAzureCredential();
+  const store = new CosmosLmsStore(endpoint, database, container, async () =>
+    (await credential.getToken("https://cosmos.azure.com/.default")).token);
+  await requireActiveScimUser(store, organization, principal.subject);
+}
 /** Retry only reconciliation of the same verified usage, never model inference. */
 async function settleVerifiedUsage(
   ledger: Pick<SkunkieBudgetService, "settle">,
@@ -66,11 +86,13 @@ async function settleVerifiedUsage(
 }
 export function createSkunkieHandlers(overrides: Partial<Dependencies> = {}) {
   const dependencies: Dependencies = { authenticate: requireUser, settings: process.env,
-    budget: () => createSkunkieBudgetService(), send: fetch, ...overrides };
+    budget: () => createSkunkieBudgetService(), send: fetch,
+    requireProvisioned: requireProvisionedSkunkieLearner, ...overrides };
   const status = async (request: HttpRequest) => {
     try {
       const principal = await dependencies.authenticate(request);
       if (!eligible(principal)) return json(request, { available: false, reason: "not_eligible" });
+      await dependencies.requireProvisioned(principal);
       if (!isSkunkieBudgetStorageConfigured(dependencies.settings)) return json(request, { available: false, reason: "budget_unavailable" });
       try {
         const snapshot = await dependencies.budget().read(principal);
@@ -84,6 +106,7 @@ export function createSkunkieHandlers(overrides: Partial<Dependencies> = {}) {
     try {
       const principal = await dependencies.authenticate(request);
       if (!eligible(principal)) throw new HttpError(403, "A Student account is required for the monthly Skunky allowance.");
+      await dependencies.requireProvisioned(principal);
       const messages = messagesFromPayload(await readJson<unknown>(request));
       const settings = dependencies.settings;
       if (!isSkunkieConfigured(settings)) throw new HttpError(503, "The Skunky AI service has not been configured.");

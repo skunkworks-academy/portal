@@ -2,6 +2,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { app, type HttpRequest } from "@azure/functions";
 import { requireUser } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
+import { requireActiveScimUser } from "./scimAccess.js";
 import { privateEmpty as empty, privateFailure as failure, HttpError, privateJson as json, readJson } from "./http.js";
 
 const credential = new DefaultAzureCredential();
@@ -22,6 +23,7 @@ async function context(request: HttpRequest) {
   if (!endpoint || !database || !container) throw new HttpError(503, "Learner preference storage is not configured.");
   const store = new CosmosLmsStore(endpoint, database, container, async () =>
     (await credential.getToken("https://cosmos.azure.com/.default")).token);
+  await requireActiveScimUser(store, organizationId, user.subject);
   return { store, key: organizationId + ":" + user.subject };
 }
 
