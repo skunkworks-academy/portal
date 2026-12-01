@@ -8,14 +8,14 @@ on:
     paths:
       - 'docs/open-issue-acceptance.json'
       - 'scripts/open-issue-acceptance.mjs'
-      - 'scripts/open-issue-acceptance.test.mjs'
+      - 'scripts/verify-open-issue-acceptance.mjs'
       - '.github/workflows/open-issue-acceptance.yml'
   push:
     branches: [main]
     paths:
       - 'docs/open-issue-acceptance.json'
       - 'scripts/open-issue-acceptance.mjs'
-      - 'scripts/open-issue-acceptance.test.mjs'
+      - 'scripts/verify-open-issue-acceptance.mjs'
       - '.github/workflows/open-issue-acceptance.yml'
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test scripts/open-issue-acceptance.test.mjs
+      - run: node --test scripts/verify-open-issue-acceptance.mjs
       - name: Validate acceptance registry
         run: node scripts/open-issue-acceptance.mjs
       - name: Compare against actual open issues (read-only)
