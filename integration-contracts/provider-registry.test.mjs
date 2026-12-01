@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluateOperation} from './provider-registry.mjs';
+const connection={tenantId:'a',enabled:true,provider:'moodle',verifiedCapabilities:['catalog']};
+const base={tenantId:'a',role:'Portal.Admin',subscriptionActive:true,connection,capability:'catalog'};
+test('verified catalogue operation is eligible, not confirmed',()=>assert.equal(evaluateOperation(base),'eligible_for_dispatch'));
+test('unsupported scheduling requires manual fulfilment',()=>assert.equal(evaluateOperation({...base,capability:'schedule'}),'manual_required'));
+test('cross tenant denied',()=>assert.equal(evaluateOperation({...base,tenantId:'b'}),'denied'));
+test('suspended subscription denied',()=>assert.equal(evaluateOperation({...base,subscriptionActive:false}),'denied'));
+test('learner denied',()=>assert.equal(evaluateOperation({...base,role:'Portal.Student'}),'denied'));
+test('disabled connection denied',()=>assert.equal(evaluateOperation({...base,connection:{...connection,enabled:false}}),'denied'));
+test('unknown provider denied',()=>assert.equal(evaluateOperation({...base,connection:{...connection,provider:'unknown'}}),'denied'));
