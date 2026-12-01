@@ -88,6 +88,7 @@ jobs:
       PORTAL_SHAREPOINT_HOSTNAME: ${{ vars.PORTAL_SHAREPOINT_HOSTNAME || '202025721807skunkworks.sharepoint.com' }}
       PORTAL_SHAREPOINT_SITE_PATH: ${{ vars.PORTAL_SHAREPOINT_SITE_PATH || '/sites/InstructorPortal' }}
       JOBS_DATAVERSE_URL: ${{ vars.JOBS_DATAVERSE_URL }}
+      JOBS_DATAVERSE_TENANT_ID: ${{ vars.JOBS_DATAVERSE_TENANT_ID }}
       JOBS_DATAVERSE_PREFIX: ${{ vars.JOBS_DATAVERSE_PREFIX }}
       JOBS_DATAVERSE_CLIENT_ID: ${{ vars.JOBS_DATAVERSE_CLIENT_ID }}
       JOBS_DATAVERSE_SECRET_URI: ${{ vars.JOBS_DATAVERSE_SECRET_URI }}
@@ -125,6 +126,18 @@ jobs:
           if [[ "$PORTAL_ALLOWED_ORIGINS" != *"https://portal.skunkworksacademy.com"* ]]; then
             echo "PORTAL_ALLOWED_ORIGINS must include https://portal.skunkworksacademy.com." >&2
             exit 1
+          fi
+
+          if [[ -n "${JOBS_DATAVERSE_TENANT_ID:-}" ]] && [[ ! "${JOBS_DATAVERSE_TENANT_ID}" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+            echo "JOBS_DATAVERSE_TENANT_ID must be a verified Entra Directory ID (UUID)." >&2
+            exit 1
+          fi
+          if [[ -n "${JOBS_DATAVERSE_URL:-}" && "${JOBS_DATAVERSE_URL}" != 'https://sw.crm14.dynamics.com' ]]; then
+            echo "Refusing a Jobs Dataverse environment other than the dedicated South Africa origin." >&2
+            exit 1
+          fi
+          if [[ -z "${JOBS_DATAVERSE_TENANT_ID:-}" ]]; then
+            echo "::notice::Jobs Dataverse tenant ID is not verified/configured. Jobs operations will remain setup_required."
           fi
 
       - name: Azure login using workload identity
@@ -199,6 +212,7 @@ jobs:
                 sharePointHostname="$PORTAL_SHAREPOINT_HOSTNAME" \
                 sharePointSitePath="$PORTAL_SHAREPOINT_SITE_PATH" \
                 jobsDataverseUrl="${JOBS_DATAVERSE_URL:-https://sw.crm14.dynamics.com}" \
+                jobsDataverseTenantId="${JOBS_DATAVERSE_TENANT_ID:-}" \
                 jobsDataversePrefix="${JOBS_DATAVERSE_PREFIX:-}" \
                 jobsDataverseClientId="${JOBS_DATAVERSE_CLIENT_ID:-}" \
                 jobsDataverseSecretUri="${JOBS_DATAVERSE_SECRET_URI:-}"
