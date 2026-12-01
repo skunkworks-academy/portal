@@ -164,7 +164,22 @@ describe("directory-provisioned partner LMS access", () => {
     expect((await call("lmsCoursesCreate",{title:"forged",description:"forged"})).status).toBe(403);
     expect((await call("lmsEnrol")).status).toBe(200);
     expect(data(await call("lmsMyEnrolments"))[0].learnerSubject).toBe(partner+":"+oid);
+    expect((await call("lmsMyCourseLessons")).status).toBe(200);
+    expect((await call("lmsLessonComplete")).status).toBe(200);
+    expect((await call("lmsAssessmentSubmit",{answers:{q:1}})).status).toBe(200);
+    expect(data(await call("lmsMyProgress")).completedLessonIds).toEqual(["lesson-a"]);
     expect((await call("skunkieLearningContext")).status).toBe(200);
+    const session = await call("skunkieNetworkingAssess",practice);
+    expect(session.status).toBe(200);
+    expect((await call("skunkieActivityEvaluate",{answer:1},{courseId:"networking",lessonId:"lesson-a",assessmentId:"quiz",sessionId:data(session).id})).status).toBe(200);
+    // A different verified subject cannot inherit the original learner's enrolment.
+    const second = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    mocks.records.set("scimUsers/"+partition+":second",{organizationId:partition,externalId:second,active:true});
+    mocks.user.mockResolvedValue({...user([],partner+":"+second,partner),directoryObjectId:second});
+    expect(data(await call("lmsMyEnrolments"))).toEqual([]);
+    expect((await call("lmsMyProgress")).status).toBe(403);
+    expect(data(await call("skunkieLearningContext")).sessions).toEqual([]);
+    expect((await call("skunkieActivityEvaluate",{answer:1},{courseId:"networking",lessonId:"lesson-a",assessmentId:"quiz",sessionId:data(session).id})).status).toBe(404);
     partnerSetup(false);
     expect((await call("lmsMyEnrolments")).status).toBe(403);
     expect((await call("skunkieLearningContext")).status).toBe(403);
