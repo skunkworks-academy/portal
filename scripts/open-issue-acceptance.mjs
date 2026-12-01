@@ -5,6 +5,12 @@ export function validateManifest(data) {
   const problems=[];
   if (data?.schema!=="skunkworks-academy/open-issue-acceptance/v1") problems.push("Wrong manifest schema");
   const allowed=new Set(["skunkworks-academy/portal","skunkworks-academy/jobs"]);
+  if (!Array.isArray(data?.repositories) ||
+      allowed.size !== new Set(data.repositories).size ||
+      data.repositories.some(repo=>!allowed.has(repo)) ||
+      [...allowed].some(repo=>!data.repositories.includes(repo))) {
+    problems.push("Repository coverage must include Portal and Jobs exactly once");
+  }
   if (!Array.isArray(data?.issues)) return ["Missing issue array"];
   const seen=new Set();
   for(const item of data.issues){
