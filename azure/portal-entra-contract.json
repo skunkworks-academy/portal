@@ -50,5 +50,22 @@
     "environment": "production",
     "oidcSubject": "repo:skunkworks-academy/portal:environment:production",
     "oidcAudience": "api://AzureADTokenExchange"
-  }
+  },
+  "hostingTenant": {
+    "domain": "skunkworks.digital",
+    "tenantId": "338a8916-80d9-467c-a94a-7f61d04ef7d5",
+    "subscriptionId": "9f19b7fc-4a54-4c11-8cea-239dcf3392a4"
+  },
+  "approvedLearnerTenants": [
+    {
+      "domain": "skunkworks.digital",
+      "tenantId": "338a8916-80d9-467c-a94a-7f61d04ef7d5",
+      "admission": "home"
+    },
+    {
+      "domain": "skunkworks.africa",
+      "tenantId": "972e8de4-e365-43a3-99ec-c86a0cc249e8",
+      "admission": "learner-only"
+    }
+  ]
 }

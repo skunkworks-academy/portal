@@ -31,3 +31,18 @@ describe("LMS authentication precedes storage setup", () => {
     expect((await mocks.routes.get("lmsCoursesList")!.handler(request)).status).toBe(503);
   });
 });
+
+describe("Skunkworks Africa learner admission", () => {
+  it("admits the approved tenant-qualified subject and rejects an ambiguous identity", async () => {
+    const africa = "972e8de4-e365-43a3-99ec-c86a0cc249e8";
+    const oid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    vi.stubEnv("ENTRA_TENANT_ID", "338a8916-80d9-467c-a94a-7f61d04ef7d5");
+    vi.stubEnv("LMS_HOME_ORGANIZATION_ID", "academy");
+    vi.stubEnv("LMS_COSMOS_ENDPOINT", "");
+    mocks.requireUser.mockResolvedValue({ tenantId: africa, subject: africa + ":" + oid, roles: [] });
+    const route = mocks.routes.get("lmsCoursesList")!;
+    expect((await route.handler(request)).status).toBe(503);
+    mocks.requireUser.mockResolvedValue({ tenantId: africa, subject: oid, roles: [] });
+    expect((await route.handler(request)).status).toBe(403);
+  });
+});
