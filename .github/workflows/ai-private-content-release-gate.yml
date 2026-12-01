@@ -1,0 +1,24 @@
+name: Generated AI course private-content approval guard
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/coursePublication.ts'
+      - 'tests/aiPublication.test.ts'
+      - 'docs/ai-course-release-governance.md'
+      - '.github/workflows/ai-private-content-release-gate.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run tests/aiPublication.test.ts
+      - run: npm run build:api
+      - run: npm run build
