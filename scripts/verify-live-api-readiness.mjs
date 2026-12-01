@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PUBLIC_API,AZURE_API,MAX_ATTEMPTS,isHealthy,isCheckoutAvailable,verifyWithRetries,checkLiveApi } from "./check-live-api-readiness.mjs";
 const health=Response.json({ok:true});
-const plans=Response.json({plans:[{id:"starter-monthly"}]});
+const plans=Response.json([{id:"starter-monthly",entitlement:"academy.starter"}]);
 const fail=(code=404)=>new Response("not yet registered",{status:code});
 const fixtures=(sequence)=>{
   const seen=[];
@@ -25,7 +25,9 @@ test("checkout succeeds with either pinned host and known plan ID",async()=>{
   const {fetcher,seen}=fixtures(url=>url.startsWith(PUBLIC_API)?fail():plans);
   assert.equal(await isCheckoutAvailable(fetcher),true);
   assert.deepEqual(seen,[PUBLIC_API+"/checkout/plans",AZURE_API+"/checkout/plans"]);
-  assert.equal(await isCheckoutAvailable(async()=>Response.json({plans:[]})),false);
+  assert.equal(await isCheckoutAvailable(async()=>Response.json([])),false);
+  assert.equal(await isCheckoutAvailable(async()=>Response.json({message:"starter-monthly"})),false);
+  assert.equal(await isCheckoutAvailable(async()=>Response.json([{id:"starter-monthly",entitlement:"not-authorised"}])),false);
 });
 test("allows a bounded rolling-deployment recovery without weakening the final gate",async()=>{
   let count=0;
