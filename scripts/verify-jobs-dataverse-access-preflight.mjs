@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { preflight, scopedToken, validContext } from "./jobs-dataverse-access-preflight.mjs";
 import { DOMAINS, JOBS_ORIGIN } from "./resolve-jobs-dataverse-tenant.mjs";
 const tenant = DOMAINS["skunkworks.digital"];
@@ -83,3 +88,50 @@ test("untrusted or malformed publisher prevents further metadata requests", asyn
   assert.equal(report.publisherPrefix,null);
   assert.equal(f.calls.length,3);
 });
+
+test("CLI fails a denied token acquisition without exposing CLI output", () => {
+  const directory = mkdtempSync(join(tmpdir(), "jobs-dataverse-preflight-"));
+  const summaryPath = join(directory, "summary.md");
+  const privateOutput = "credential-fixture-do-not-log";
+  const privateError = "private-provider-error-fixture";
+  try {
+    writeFileSync(join(directory, "az"), `#!/usr/bin/env node
+const command = process.argv.slice(2);
+if (command[0] === "account" && command[1] === "show") {
+  process.stdout.write(${JSON.stringify(JSON.stringify(ctx))});
+} else if (command[0] === "account" && command[1] === "get-access-token") {
+  process.stdout.write(${JSON.stringify(privateOutput)});
+  process.stderr.write(${JSON.stringify(privateError)});
+  process.exitCode = 1;
+} else {
+  process.exitCode = 2;
+}
+`, { mode: 0o700 });
+    const result = spawnSync(process.execPath, [fileURLToPath(new URL(
+      "./jobs-dataverse-access-preflight.mjs", import.meta.url
+    ))], {
+      encoding: "utf8", timeout: 10000,
+      env: { ...process.env, PATH: directory + delimiter + (process.env.PATH || ""),
+        AZURE_TENANT_ID: tenant, AZURE_SUBSCRIPTION_ID: subscription,
+        GITHUB_STEP_SUMMARY: summaryPath }
+    });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null);
+    assert.equal(result.status, 1);
+    const report = JSON.parse(result.stdout.split(/\r?\n/).find(line => line.startsWith("{")));
+    assert.equal(report.azureContextVerified, true);
+    assert.equal(report.tokenScopeVerified, false);
+    assert.equal(report.whoAmIStatus, null);
+    assert.equal(report.result, "token-unavailable-or-scope-mismatch");
+    assert.equal(result.stderr, "");
+    const summary = readFileSync(summaryPath, "utf8");
+    assert.ok(summary.includes(report.result));
+    for (const output of [result.stdout, result.stderr, summary]) {
+      assert.ok(!output.includes(privateOutput));
+      assert.ok(!output.includes(privateError));
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
