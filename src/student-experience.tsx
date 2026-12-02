@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMsal } from "@azure/msal-react";
+import { portalAccountKey, selectedPortalAccount } from "./jobs/account";
 import { portalApi } from "./api";
 import { classRegistrationAction, type ClassRegistrationFeedback } from "./class-registration-ui";
 import { LearnerDiscovery, PersonalisedLearningOverview } from "./LearnerDiscovery";
@@ -14,6 +15,7 @@ import {
 import { SKUNKIE_AVATAR_SRC } from "./skunkie-assets";
 import { SkunkieOrchestrationPanel } from "./skunkie/SkunkieOrchestrationPanel";
 import { skunkworksTenantId } from "./authConfig";
+import { isAcademyLearnerTenant } from "./academy-tenant-policy";
 import { LmsWorkspace } from "./lms-workspace";
 import { CourseDiscovery } from "./CourseDiscovery";
 import { loadAcademyCatalogue } from "./course-discovery";
@@ -47,7 +49,7 @@ type StudentExperienceProps = {
 };
 
 const navItems: Array<{ id: StudentView; label: string; icon: string }> = [
-  { id: "companion", label: "Skunkie", icon: "✺" },
+  { id: "companion", label: "Skunky", icon: "✺" },
   { id: "dashboard", label: "Dashboard", icon: "⌂" },
   { id: "assessment", label: "My learner assessment", icon: "◈" },
   { id: "idr", label: "My development roadmap", icon: "◇" },
@@ -92,10 +94,10 @@ export function StudentExperience({
   onEditLearnerProfile
 }: StudentExperienceProps) {
   const { instance, accounts } = useMsal();
-  const account = accounts[0];
+  const account = selectedPortalAccount(accounts, instance);
   const sidebar = usePortalSidebar();
-  const accountId = account?.homeAccountId ?? "";
-  const canSyncAcademyAccount = profile?.tenantId?.toLowerCase() === skunkworksTenantId.toLowerCase();
+  const accountId = portalAccountKey(account) ?? "";
+  const canSyncAcademyAccount = isAcademyLearnerTenant(profile?.tenantId, skunkworksTenantId);
   // Private pilot is opt-in until real authenticated browser acceptance testing is complete.
   const adaptivePilot = !savedLearnerProfile && Boolean(account && profile) && (
     import.meta.env.VITE_ENABLE_SKUNKIE_ADAPTIVE === "true" ||
@@ -153,7 +155,7 @@ export function StudentExperience({
       setLearnerReady(true);
       return;
     }
-    const identity = account.homeAccountId;
+    const identity = portalAccountKey(account);
     const cached = readBrowserLearnerPreferences(identity);
     setLearnerState(cached ? { accountId: identity, data: cached } : null);
     if (cached) setLearnerNotice("These preferences are saved on this browser; checking account sync.");
@@ -323,7 +325,7 @@ export function StudentExperience({
           )}
           {view === "dashboard" && adaptivePilot && !learnerReady && (
             <section className="learner-discovery" role="status" aria-live="polite">
-              <h2>Skunkie is preparing your learning space</h2>
+              <h2>Skunky is preparing your learning space</h2>
               <p>Checking for existing preferences on your Academy account.</p>
             </section>
           )}
@@ -359,10 +361,10 @@ export function StudentExperience({
                 <div>
                   <p className="student-kicker">Your study plan</p>
                   <h2>Small, consistent sessions build real confidence.</h2>
-                  <p>Continue where you left off, reserve a class, or ask Skunkie to make today’s study plan.</p>
+                  <p>Continue where you left off, reserve a class, or ask Skunky to make today’s study plan.</p>
                   <div className="student-action-row">
                     <button type="button" onClick={() => setView("learning")}>My learning</button>
-                    <button type="button" className="student-secondary-action" onClick={() => setView("companion")}>Ask Skunkie</button>
+                    <button type="button" className="student-secondary-action" onClick={() => setView("companion")}>Ask Skunky</button>
                   </div>
                 </div>
                 <div className="student-progress-summary" aria-label={`${registrations.length} class registrations`}>
@@ -492,8 +494,8 @@ function Messages() {
 
 function Companion() {
   return <section className="student-view student-companion-view" aria-label="AI Learning Companion">
-    <div className="student-companion-header"><div className="student-skunkie-avatar" aria-hidden="true"><img src={SKUNKIE_AVATAR_SRC} alt="" width="64" height="64" /></div><div><p className="student-kicker">AI Learning Companion</p><h2>Ask Skunkie</h2><span>Use the floating Skunkie chat button to connect to the authenticated Academy assistant.</span></div></div>
-    <p>Skunkie opens from the chat button in the corner of the screen. Chat responses are delivered by the live Academy service, not generated placeholders.</p>
+    <div className="student-companion-header"><div className="student-skunkie-avatar" aria-hidden="true"><img src={SKUNKIE_AVATAR_SRC} alt="" width="64" height="64" /></div><div><p className="student-kicker">AI Learning Companion</p><h2>Ask Skunky</h2><span>Use the floating Skunky chat button to connect to the authenticated Academy assistant.</span></div></div>
+    <p>Skunky opens from the chat button in the corner of the screen. Chat responses are delivered by the live Academy service, not generated placeholders.</p>
   </section>;
 }
 

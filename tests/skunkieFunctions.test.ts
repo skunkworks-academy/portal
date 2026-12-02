@@ -24,7 +24,7 @@ beforeEach(() => {
   ledger = { read: vi.fn().mockResolvedValue(full), reserve: vi.fn().mockResolvedValue({ reservation, mayDispatch: true, budget: full }), settle: vi.fn().mockResolvedValue({ ...full, usedNanos: 72000, remainingNanos: 999928000 }) };
   send = vi.fn().mockImplementation(async () => Response.json(validResponse()));
 });
-describe("Skunkie metered provider boundary", () => {
+describe("Skunky metered provider boundary", () => {
   it("reserves verified identity and fixed bounds before any provider request, then settles provider usage", async () => {
     const order: string[] = [];
     ledger.reserve.mockImplementation(async () => { order.push("reserve"); return { reservation, mayDispatch: true, budget: full }; });
@@ -36,6 +36,7 @@ describe("Skunkie metered provider boundary", () => {
     expect(JSON.parse(String(send.mock.calls[0][1]?.body)).max_tokens).toBe(900);
     expect(ledger.settle).toHaveBeenCalledWith(principal, reservation, { inputTokens: 100, outputTokens: 20 });
     expect(result.jsonBody).toMatchObject({ reply: "A useful explanation.", budget: { limitUsd: 1, remainingUsd: 0.999928, exhausted: false } });
+    expect(result.headers).toMatchObject({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
     expect(JSON.stringify(result)).not.toMatch(/private-key|private@example|hashed/);
   });
   it("denies unauthenticated calls before storage or provider", async () => {
@@ -143,5 +144,21 @@ describe("Skunkie metered provider boundary", () => {
   it("withholds a normal success if trusted usage exceeded the safe bound", async () => {
     ledger.settle.mockResolvedValue({ ...full, blocked: true });
     expect((await handlers().chat(request(), context)).status).toBe(503);
+  });
+});
+
+describe("Skunkie SCIM deprovisioning gate", () => {
+  it("denies status and chat before reading AI budget or sending a prompt", async () => {
+    const requireProvisioned = vi.fn(async () => { throw new HttpError(403, "Provisioning revoked"); });
+    const guarded = createSkunkieHandlers({ authenticate, settings, budget: () => ledger, send, requireProvisioned });
+    const status = await guarded.status(request());
+    const chat = await guarded.chat(request(), context);
+    expect(status.status).toBe(403); expect(chat.status).toBe(403);
+    expect(status.headers).toMatchObject({ "Cache-Control": "private, no-store" });
+    expect(chat.headers).toMatchObject({ "Cache-Control": "private, no-store" });
+    expect(requireProvisioned).toHaveBeenCalledTimes(2);
+    expect(ledger.read).not.toHaveBeenCalled();
+    expect(ledger.reserve).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMsal } from "@azure/msal-react";
+import { portalAccountKey, selectedPortalAccount } from "./jobs/account";
 import { portalApi, type LmsCourseRecord, type LmsEnrolmentRecord, type LmsLessonRecord, type LmsProgressRecord } from "./api";
 import "./lms-workspace.css";
 import { learningErrorMessage } from "./learning-errors";
@@ -15,7 +16,8 @@ export function LmsWorkspace({ mode, scope = "catalogue", query = "", onBrowseCo
   mode: Mode; scope?: "catalogue" | "enrolled"; query?: string; onBrowseCourses?: () => void;
 }) {
   const { instance, accounts } = useMsal();
-  const account = accounts[0];
+  const account = selectedPortalAccount(accounts, instance);
+  const accountId = portalAccountKey(account);
   const auth = account ? { instance, account } : undefined;
   const [courses, setCourses] = useState<LmsCourseRecord[]>([]);
   const [enrolments, setEnrolments] = useState<LmsEnrolmentRecord[]>([]);
@@ -38,7 +40,7 @@ export function LmsWorkspace({ mode, scope = "catalogue", query = "", onBrowseCo
   useEffect(() => {
     // Reset selection across Microsoft identities and role changes, not refreshes.
     setSelectedId("");
-  }, [account?.homeAccountId, mode]);
+  }, [accountId, mode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,7 +62,7 @@ export function LmsWorkspace({ mode, scope = "catalogue", query = "", onBrowseCo
     })();
     return () => { cancelled = true; };
   // Authenticated account is the stable identity boundary, not MSAL render state.
-  }, [account?.homeAccountId, mode, refresh]);
+  }, [accountId, mode, refresh]);
 
   const learning = useMemo(() => enrolledLearning(courses, enrolments), [courses, enrolments]);
   const enrolledIds = useMemo(() => new Set(learning.courses.map(course => course.id)), [learning]);
@@ -85,7 +87,7 @@ export function LmsWorkspace({ mode, scope = "catalogue", query = "", onBrowseCo
       } finally { if (!cancelled) setDetailsLoading(false); }
     })();
     return () => { cancelled = true; };
-  }, [account?.homeAccountId, mode, selectedId, canReadLessons, refresh]);
+  }, [accountId, mode, selectedId, canReadLessons, refresh]);
 
   async function execute(action: () => Promise<unknown>, message: string) {
     setBusy(true); setError(""); setDetailError(""); setNotice("");
@@ -201,10 +203,10 @@ export function LmsWorkspace({ mode, scope = "catalogue", query = "", onBrowseCo
                     void execute(() => portalApi.skunkieBindCurriculum(selected.id, {
                       companionId: "networking", catalogueTitle: "Networking Basics", version: 1,
                       lessonIds: { addressing: String(data.get("addressing")), switching: String(data.get("switching")), troubleshooting: String(data.get("troubleshooting")) }
-                    }, auth), "Networking Basics lessons connected to Skunkie. Enrolled students can now use the diagnostic path.");
+                    }, auth), "Networking Basics lessons connected to Skunky. Enrolled students can now use the diagnostic path.");
                   }}>
-                    <h4>Connect Networking Basics to Skunkie</h4>
-                    <p>Choose reviewed lessons for each skill. Saving replaces the Skunkie mapping for this course; it does not publish content or enrol students.</p>
+                    <h4>Connect Networking Basics to Skunky</h4>
+                    <p>Choose reviewed lessons for each skill. Saving replaces the Skunky mapping for this course; it does not publish content or enrol students.</p>
                     {(["addressing", "switching", "troubleshooting"] as const).map(skill => <label key={skill}>{skill[0].toUpperCase() + skill.slice(1)} lesson<select name={skill} required defaultValue=""><option value="" disabled>Choose an existing lesson</option>{lessons.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}</select></label>)}
                     <button type="submit" disabled={busy}>Save Networking curriculum mapping</button>
                   </form>}

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./http.js";
 import type { Principal } from "./auth.js";
+import { validLearnerStorageSubject } from "../src/academy-tenant-policy.js";
 
 /** Durable repository implementation is injected by the host; no in-memory production fallback. */
 export interface LmsStore {
@@ -35,6 +36,14 @@ function requireRole(ctx: LmsContext, allowed: LmsRole[]) {
   if (ctx.role === "staff" && !ctx.principal.roles.some(r => ["Portal.Admin", "Portal.Staff"].includes(r))) throw new HttpError(403, "Staff role must be assigned by Entra.");
 }
 function key(org: string, ...parts: string[]) { return [id(org), ...parts.map(id)].join(":"); }
+/** Preserve existing home keys while giving external learners a collision-free
+ * tenant-qualified suffix. Course and organization IDs cannot contain colons.
+ */
+function learnerKey(ctx: LmsContext, courseId: string) {
+  const { subject, tenantId } = ctx.principal;
+  if (!validLearnerStorageSubject(tenantId, subject)) throw new HttpError(403, "Invalid verified learner identity.");
+  return key(ctx.organizationId, courseId) + ":" + subject;
+}
 function requireCourseOrg(course: LmsCourse | null, org: string): asserts course is LmsCourse {
   if (!course || course.organizationId !== org) throw new HttpError(404, "Course not found.");
 }
@@ -81,7 +90,7 @@ export class LmsService {
     const course = await this.store.get<LmsCourse>("lmsCourses", key(ctx.organizationId, courseId));
     requireCourseOrg(course, ctx.organizationId);
     if (course.status !== "published") throw new HttpError(403, "Course not published.");
-    const k = key(ctx.organizationId, courseId, ctx.principal.subject);
+    const k = learnerKey(ctx, courseId);
     const existing = await this.store.get<LmsEnrolment>("lmsEnrolments", k);
     if (existing) return existing;
     const record: LmsEnrolment = { organizationId: ctx.organizationId, courseId, learnerSubject: ctx.principal.subject, status: "active", enrolledAt: new Date().toISOString() };
@@ -90,14 +99,14 @@ export class LmsService {
   }
   private async requireEnrolled(ctx: LmsContext, courseId: string) {
     scope(ctx);
-    const enrolled = await this.store.get<LmsEnrolment>("lmsEnrolments", key(ctx.organizationId, courseId, ctx.principal.subject));
+    const enrolled = await this.store.get<LmsEnrolment>("lmsEnrolments", learnerKey(ctx, courseId));
     if (!enrolled || enrolled.organizationId !== ctx.organizationId || enrolled.learnerSubject !== ctx.principal.subject || !["active", "completed"].includes(enrolled.status)) throw new HttpError(403, "Active enrolment required.");
   }
   async completeLesson(ctx: LmsContext, courseId: string, lessonId: string) {
     await this.requireEnrolled(ctx, courseId);
     const lesson = await this.store.get<LmsLesson>("lmsLessons", key(ctx.organizationId, courseId, lessonId));
     if (!lesson || lesson.organizationId !== ctx.organizationId || lesson.courseId !== courseId) throw new HttpError(404, "Lesson not found.");
-    const k = key(ctx.organizationId, courseId, ctx.principal.subject);
+    const k = learnerKey(ctx, courseId);
     const existing = await this.store.get<LmsProgress>("lmsProgress", k);
     const progress: LmsProgress = existing ?? { organizationId: ctx.organizationId, courseId, learnerSubject: ctx.principal.subject, completedLessonIds: [], attempts: [] };
     if (!progress.completedLessonIds.includes(lessonId)) progress.completedLessonIds.push(lessonId);
@@ -110,7 +119,7 @@ export class LmsService {
     if (!assessment || assessment.organizationId !== ctx.organizationId || assessment.courseId !== courseId || !assessment.questions.length) throw new HttpError(404, "Assessment not found.");
     const correct = assessment.questions.filter(q => Number.isInteger(answers[q.id]) && answers[q.id] === q.correctOption).length;
     const percent = Math.round(correct / assessment.questions.length * 100);
-    const k = key(ctx.organizationId, courseId, ctx.principal.subject);
+    const k = learnerKey(ctx, courseId);
     const progress: LmsProgress = await this.store.get<LmsProgress>("lmsProgress", k) ?? { organizationId: ctx.organizationId, courseId, learnerSubject: ctx.principal.subject, completedLessonIds: [], attempts: [] };
     const result = { assessmentId, percent, passed: percent >= assessment.passPercent, at: new Date().toISOString() };
     progress.attempts.push(result);
@@ -148,6 +157,6 @@ export class LmsService {
 
   async myProgress(ctx: LmsContext, courseId: string) {
     await this.requireEnrolled(ctx, courseId);
-    return await this.store.get<LmsProgress>("lmsProgress", key(ctx.organizationId, courseId, ctx.principal.subject));
+    return await this.store.get<LmsProgress>("lmsProgress", learnerKey(ctx, courseId));
   }
 }

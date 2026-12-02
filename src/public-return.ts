@@ -12,6 +12,9 @@ const publicHosts = new Set([
 ]);
 const sensitiveParameter = /^(?:code|state|access_token|id_token|refresh_token|token|session_state|client_info|error|error_description|returnto|redirect|redirect_uri|redirecturl|next|continue)$/i;
 type ReturnStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export function publicReturnStorage(): Storage | null {
+  try { return window.sessionStorage; } catch { return null; }
+}
 
 export function validatePublicReturnUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 4096 || !/^https:\/\//i.test(value) || /[\s\\\u0000-\u001f\u007f]/u.test(value)) return null;
@@ -51,16 +54,20 @@ export function savePublicReturn(value: unknown, storage: ReturnStorage | null, 
   return url;
 }
 
-export function readPublicReturn(storage: ReturnStorage | null, now = Date.now()): string | null {
+export function readPublicReturnHint(storage: ReturnStorage | null, now = Date.now()): { destination: string; expiresAt: number } | null {
   try {
     const saved = JSON.parse(storage?.getItem(PUBLIC_RETURN_KEY) || "null");
     if (saved && typeof saved.createdAt === "number" && Number.isFinite(saved.createdAt) && saved.createdAt <= now && now - saved.createdAt < PUBLIC_RETURN_TTL) {
       const url = validatePublicReturnUrl(saved.url);
-      if (url) return url;
+      if (url) return { destination: url, expiresAt: saved.createdAt + PUBLIC_RETURN_TTL };
     }
   } catch { /* Malformed or inaccessible storage is not an authentication failure. */ }
   clearPublicReturn(storage);
   return null;
+}
+
+export function readPublicReturn(storage: ReturnStorage | null, now = Date.now()): string | null {
+  return readPublicReturnHint(storage, now)?.destination ?? null;
 }
 
 /** Remove the navigation hint before MSAL records the login-request URL. */

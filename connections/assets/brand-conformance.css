@@ -96,7 +96,6 @@ html[data-theme="dark"] .swa-connections .logo-dark { display: block; }
   html:not([data-theme="light"]) .swa-connections .logo-light { display: none; }
   html:not([data-theme="light"]) .swa-connections .logo-dark { display: block; }
 }
-.swa-connections.swa-has-global-nav header[data-fallback-header="true"] { display: none !important; }
 @media (max-width: 980px) { .swa-connections #main :is(.hero,.two-column) { grid-template-columns: minmax(0,1fr); } }
 @media (max-width: 620px) {
   .swa-connections .shell { width: calc(100% - 32px); }

@@ -3,10 +3,18 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SkunkieCompanion } from "../src/SkunkieCompanion";
+import type { AccountInfo } from "@azure/msal-browser";
+import { portalAccountKey } from "../src/jobs/account";
+const identity = (id: string) => portalAccountKey({ homeAccountId: id } as AccountInfo);
 import { SkunkieAvatar } from "../src/SkunkieAvatar";
+const avatarPainter = vi.hoisted(() => ({ draw: vi.fn(), dispose: vi.fn() }));
+vi.mock("../src/skunkie-motion-renderer", async importOriginal => ({
+  ...await importOriginal<typeof import("../src/skunkie-motion-renderer")>(),
+  createSkunkieRenderer: vi.fn(() => avatarPainter)
+}));
 import { LearnerOnboardingGate } from "../src/LearnerOnboardingGate";
 import { readSkunkiePreferences, saveSkunkiePreferences } from "../src/skunkie-preferences";
-const auth = vi.hoisted(() => ({ accounts: [{ homeAccountId: "account-a" }], instance: { acquireTokenSilent: vi.fn() } }));
+const auth = vi.hoisted(() => ({ accounts: [{ homeAccountId: "account-a" }], instance: { acquireTokenSilent: vi.fn(), getActiveAccount: vi.fn() } }));
 const api = vi.hoisted(() => ({ mySkunkieAssessment: vi.fn() }));
 vi.mock("@azure/msal-react", () => ({ useMsal: () => auth }));
 vi.mock("../src/api", () => ({ portalApi: api }));
@@ -24,6 +32,7 @@ beforeEach(() => {
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
   Element.prototype.scrollTo = vi.fn();
   localStorage.clear(); auth.accounts = [{ homeAccountId: "account-a" }]; auth.instance.acquireTokenSilent.mockResolvedValue({ accessToken: "test-only" });
+  auth.instance.getActiveAccount.mockReset().mockReturnValue(auth.accounts[0]);
   api.mySkunkieAssessment.mockReset().mockResolvedValue(null);
   sessionStorage.clear(); document.body.removeAttribute("data-portal-onboarding");
   document.documentElement.removeAttribute("data-portal-motion");
@@ -31,10 +40,69 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
-describe("avatar-first Skunkie", () => {
+describe("signed-in jobs companion", () => {
+  beforeEach(() => history.replaceState({}, "", "/?workspace=jobs"));
+  afterEach(() => history.replaceState({}, "", "/"));
+
+  it.each([true, false])("answers locally and isolates the guide from Azure AI when eligible=%s", async eligible => {
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) => new Response(JSON.stringify(url.endsWith("/status")
+      ? { available: eligible, reason: eligible ? undefined : "not_eligible" } : { reply: "Test AI reply" })));
+    vi.stubGlobal("fetch", fetch);
+    await render(<SkunkieCompanion />);
+    await act(async () => { window.dispatchEvent(new Event("academy:open-jobs-companion")); });
+    enter("Compare salary in my private search"); await submit();
+    expect(host.querySelector('[role="log"]')?.textContent).toContain("base pay and benefits");
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith("/chat"))).toHaveLength(0);
+    if (eligible) {
+      click("Switch to Azure AI chat"); enter("Prepare interview questions"); await submit();
+      const chat = fetch.mock.calls.find(([url]) => url.endsWith("/chat"));
+      expect(chat?.[1]?.body).toContain("Prepare interview questions");
+      expect(chat?.[1]?.body).not.toContain("my private search");
+      expect(host.querySelector('[role="log"]')?.textContent).toContain("Test AI reply");
+    } else {
+      expect(host.textContent).not.toContain("Switch to Azure AI chat");
+    }
+  });
+});
+
+describe("avatar-first Skunky", () => {
+  it("aborts a chat and clears its draft when the same home account switches tenant profile", async () => {
+    const home = { homeAccountId: "shared-account", localAccountId: "home-object", tenantId: "home-tenant" };
+    const guest = { homeAccountId: "shared-account", localAccountId: "guest-object", tenantId: "guest-tenant" };
+    auth.accounts = [home, guest]; auth.instance.getActiveAccount.mockReturnValue(home);
+    let resolveChat!: (response: Response) => void; let signal: AbortSignal | undefined;
+    vi.stubGlobal("fetch", vi.fn((url: string, options: RequestInit) => url.endsWith("status")
+      ? Promise.resolve(new Response('{"available":true}'))
+      : new Promise<Response>(resolve => { resolveChat = resolve; signal = options.signal as AbortSignal; })));
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
+    enter("Private home-tenant question"); await submit();
+    auth.instance.getActiveAccount.mockReturnValue(guest); await render(<SkunkieCompanion />);
+    expect(signal?.aborted).toBe(true);
+    await act(async () => resolveChat(new Response('{"reply":"Private home-tenant reply"}')));
+    click("Open Skunky AI learning companion"); await act(async () => {});
+    expect(host.textContent).not.toContain("Private home-tenant");
+    expect(host.querySelector("textarea")?.value).toBe("");
+    expect(auth.instance.acquireTokenSilent).toHaveBeenLastCalledWith(expect.objectContaining({ account: guest }));
+  });
+  it("uses the selected account for authenticated requests with two accounts cached", async () => {
+    const selected = { homeAccountId: "account-b" };
+    auth.accounts = [auth.accounts[0], selected]; auth.instance.getActiveAccount.mockReturnValue(selected);
+    const fetch = vi.fn().mockResolvedValue(new Response('{"available":true}')); vi.stubGlobal("fetch", fetch);
+    auth.instance.acquireTokenSilent.mockClear();
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
+    expect(auth.instance.acquireTokenSilent).toHaveBeenCalledWith(expect.objectContaining({ account: selected }));
+    expect(auth.instance.acquireTokenSilent.mock.calls.every(([request]) => request.account === selected)).toBe(true);
+  });
+  it("hides the companion if the selected account is absent instead of opening another account", async () => {
+    auth.instance.getActiveAccount.mockReturnValue({ homeAccountId: "account-b" });
+    auth.instance.acquireTokenSilent.mockClear();
+    await render(<SkunkieCompanion />);
+    expect(host.querySelector("button")).toBeNull();
+    expect(auth.instance.acquireTokenSilent).not.toHaveBeenCalled();
+  });
   it("discloses global message processing separately from browser microphone access before sending", async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{"available":true}')); vi.stubGlobal("fetch", fetch);
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {});
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
     expect(host.querySelector("#skunkie-processing")?.textContent).toContain("When you send, Azure AI processes your message, recent chat history and page context globally");
     expect(host.querySelector("#skunkie-processing")?.textContent).toContain("Microphone input is a separate browser feature");
     expect(host.querySelector("textarea")?.getAttribute("aria-describedby")).toContain("skunkie-processing");
@@ -45,7 +113,7 @@ describe("avatar-first Skunkie", () => {
     expect(window.location.hostname).toBe("localhost");
     const fetch = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.endsWith("/status") ? { available: true } : { reply: "Mock response" }))));
     vi.stubGlobal("fetch", fetch);
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {});
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
     enter("Explicit test question"); await submit();
     const base = configured ? "https://example.invalid/api" : "/api";
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([`${base}/skunkie/status`, `${base}/skunkie/chat`]);
@@ -56,7 +124,7 @@ describe("avatar-first Skunkie", () => {
     vi.stubGlobal("SpeechRecognition", class { start = start; abort = abort; stop = vi.fn(); });
     const fetch = vi.fn().mockResolvedValue(new Response('{"available":true}')); vi.stubGlobal("fetch", fetch);
     await render(surface === "companion" ? <SkunkieCompanion /> : <LearnerOnboardingGate enabled>{() => <p>Workspace</p>}</LearnerOnboardingGate>);
-    if (surface === "companion") { click("Open Skunkie AI learning companion"); await act(async () => {}); }
+    if (surface === "companion") { click("Open Skunky AI learning companion"); await act(async () => {}); }
     enter("Keep my typed words");
     click(surface === "companion" ? "Use microphone" : "Speak my goal");
     expect(start).toHaveBeenCalledTimes(1); expect(host.textContent).toContain("Starting microphone");
@@ -79,7 +147,7 @@ describe("avatar-first Skunkie", () => {
   it("carries the gate's text-only choice into the same mounted account companion", async () => {
     const page = (enabled: boolean) => <><LearnerOnboardingGate enabled={enabled}>{() => <p>Workspace</p>}</LearnerOnboardingGate><SkunkieCompanion /></>;
     await render(page(true)); click("Use text only");
-    expect(readSkunkiePreferences("account-a").showAvatar).toBe(false);
+    expect(readSkunkiePreferences(identity("account-a")).showAvatar).toBe(false);
     await render(page(false));
     expect(host.querySelector(".skunkie--chat-only")).not.toBeNull();
     expect(host.querySelector(".skunkie-avatar")).toBeNull();
@@ -87,15 +155,15 @@ describe("avatar-first Skunkie", () => {
   it("defaults to real avatar frames and keeps chat-only choice scoped to the account", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ available: true }))));
     await render(<SkunkieCompanion />); expect(host.querySelector(".skunkie-avatar")).not.toBeNull();
-    click("Open Skunkie AI learning companion"); await act(async () => {});
-    click("Hide avatar"); expect(host.querySelector(".skunkie-avatar")).toBeNull(); expect(readSkunkiePreferences("account-a").showAvatar).toBe(false);
-    expect(readSkunkiePreferences("account-b").showAvatar).toBe(true);
-    auth.accounts = [{ homeAccountId: "account-b" }]; await render(<SkunkieCompanion />);
+    click("Open Skunky AI learning companion"); await act(async () => {});
+    click("Hide avatar"); expect(host.querySelector(".skunkie-avatar")).toBeNull(); expect(readSkunkiePreferences(identity("account-a")).showAvatar).toBe(false);
+    expect(readSkunkiePreferences(identity("account-b")).showAvatar).toBe(true);
+    auth.accounts = [{ homeAccountId: "account-b" }]; auth.instance.getActiveAccount.mockReturnValue(auth.accounts[0]); await render(<SkunkieCompanion />);
     expect(host.querySelector(".skunkie-avatar")).not.toBeNull(); expect(host.querySelector("textarea")).toBeNull();
   });
   it("retains a failed question and never creates a fabricated server reply", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.endsWith("status") ? { available: true } : { error: "denied" }), { status: url.endsWith("status") ? 200 : 403 }))));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {});
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
     enter("Keep this question"); await submit();
     expect(host.querySelector("textarea")?.value).toBe("Keep this question");
     expect(host.querySelector("[role=alert]")?.textContent).toMatch(/access/i);
@@ -104,23 +172,23 @@ describe("avatar-first Skunkie", () => {
   it("discards a late response after account swap and aborts its request", async () => {
     let resolveChat!: (response: Response) => void; let signal: AbortSignal | undefined;
     vi.stubGlobal("fetch", vi.fn((url: string, options: RequestInit) => url.endsWith("status") ? Promise.resolve(new Response('{"available":true}')) : new Promise<Response>(resolve => { resolveChat = resolve; signal = options.signal as AbortSignal; })));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {}); enter("Private A question"); await submit();
-    auth.accounts = [{ homeAccountId: "account-b" }]; await render(<SkunkieCompanion />); expect(signal?.aborted).toBe(true);
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {}); enter("Private A question"); await submit();
+    auth.accounts = [{ homeAccountId: "account-b" }]; auth.instance.getActiveAccount.mockReturnValue(auth.accounts[0]); await render(<SkunkieCompanion />); expect(signal?.aborted).toBe(true);
     await act(async () => resolveChat(new Response('{"reply":"Private A reply"}')));
-    click("Open Skunkie AI learning companion"); await act(async () => {});
+    click("Open Skunky AI learning companion"); await act(async () => {});
     expect(host.textContent).not.toContain("Private A"); expect(host.querySelector("textarea")?.value).toBe("");
   });
   it("retains new edits made while a successful reply is in flight", async () => {
     let resolveChat!: (response: Response) => void;
     vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("status") ? Promise.resolve(new Response('{"available":true}')) : new Promise<Response>(resolve => { resolveChat = resolve; })));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {}); enter("First question"); await submit(); enter("Next question");
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {}); enter("First question"); await submit(); enter("Next question");
     await act(async () => resolveChat(new Response('{"reply":"Actual server answer"}')));
     expect(host.textContent).toContain("Actual server answer"); expect(host.querySelector("textarea")?.value).toBe("Next question");
   });
   it("scrolls instantly to the committed reply height, including with reduced motion", async () => {
     document.documentElement.dataset.portalMotion = "reduce";
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.endsWith("status") ? { available: true } : { reply: "A newly rendered answer" })))));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {});
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
     const log = host.querySelector<HTMLElement>(".skunkie__messages")!;
     Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => log.querySelectorAll(".skunkie__message").length * 120 });
     vi.mocked(Element.prototype.scrollTo).mockClear();
@@ -129,9 +197,13 @@ describe("avatar-first Skunkie", () => {
     expect(log.scrollTo).toHaveBeenLastCalledWith({ top: 360, behavior: "instant" });
   });
   it("stops all frame timers for reduced motion, hidden tabs and inactive avatars", async () => {
+    vi.stubGlobal("Image", class {
+      onload: (() => void) | null = null;
+      set src(_value: string) { Promise.resolve().then(() => this.onload?.()); }
+    });
     vi.useFakeTimers(); await render(<SkunkieAvatar activity="speaking" />);
-    const initial = host.querySelector<HTMLElement>(".skunkie-avatar__frame")!.style.backgroundPosition;
-    await act(async () => vi.advanceTimersByTime(150)); expect(host.querySelector<HTMLElement>(".skunkie-avatar__frame")!.style.backgroundPosition).not.toBe(initial);
+    const initial = avatarPainter.draw.mock.calls.length;
+    await act(async () => vi.advanceTimersByTime(150)); expect(avatarPainter.draw.mock.calls.length).toBeGreaterThan(initial);
     await act(async () => { document.documentElement.dataset.portalMotion = "reduce"; }); expect(vi.getTimerCount()).toBe(0);
     expect(host.querySelector(".skunkie-avatar")?.getAttribute("data-animated")).toBe("false");
     await act(async () => { document.documentElement.dataset.portalMotion = "system"; }); expect(vi.getTimerCount()).toBe(1);
@@ -144,11 +216,11 @@ describe("avatar-first Skunkie", () => {
   });
 });
 
-describe("server-authoritative Skunkie monthly allowance", () => {
+describe("server-authoritative Skunky monthly allowance", () => {
   it("shows authenticated spendable allowance and the server reset in South African time", async () => {
     const fetch = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.endsWith("/status") ? { available: true, budget: allowance(0.64) } : { reply: "Server reply", budget: allowance(0.60) }))));
     vi.stubGlobal("fetch", fetch);
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {});
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
     expect(host.querySelector("#skunkie-allowance")?.textContent).toContain("US$0.64 of US$1.00 available");
     expect(host.querySelector("#skunkie-allowance")?.textContent).toContain("excludes pending reply reservations");
     expect(host.querySelector("time")?.getAttribute("datetime")).toBe("2026-11-30T22:00:00.000Z");
@@ -163,7 +235,7 @@ describe("server-authoritative Skunkie monthly allowance", () => {
   it("blocks sending on confirmed positive-but-insufficient allowance while leaving the draft editable", async () => {
     const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ available: false, reason: "monthly_limit", budget: allowance(0.20, true) })));
     vi.stubGlobal("fetch", fetch);
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {});
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
     enter("Keep this draft");
     expect(host.textContent).toContain("US$0.20 of US$1.00 available");
     expect(host.textContent).toContain("cannot start another reply under this month");
@@ -177,7 +249,7 @@ describe("server-authoritative Skunkie monthly allowance", () => {
 
   it("uses only explicit monthly_ai_limit errors to stop sending and retains the unsuccessful question", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.endsWith("/status") ? { available: true, budget: allowance() } : { code: "monthly_ai_limit", budget: allowance(0.21, true) }), { status: url.endsWith("/status") ? 200 : 429 }))));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {});
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
     enter("A question I want to keep"); await submit();
     expect(host.querySelector("textarea")?.value).toBe("A question I want to keep");
     expect(host.querySelectorAll(".skunkie__message")).toHaveLength(1);
@@ -189,7 +261,7 @@ describe("server-authoritative Skunkie monthly allowance", () => {
 
   it.each([429, 503])("does not turn a generic HTTP%s failure into allowance exhaustion", async status => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.endsWith("/status") ? { available: true, budget: allowance() } : { code: "other_error", budget: allowance(0, true) }), { status: url.endsWith("/status") ? 200 : status }))));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {});
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
     enter("Preserve service failure draft"); await submit();
     expect(host.querySelector("textarea")?.value).toBe("Preserve service failure draft");
     expect(host.textContent).not.toContain("cannot start another reply under this month");
@@ -200,7 +272,7 @@ describe("server-authoritative Skunkie monthly allowance", () => {
 
   it.each(["storage", "plain503"])("shows unknown allowance rather than exhaustion when status fails: %s", async failure => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(failure === "storage" ? new Response('{"available":false,"reason":"budget_unavailable"}') : new Response("Service unavailable", { status: 503 })));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {}); enter("Still here");
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {}); enter("Still here");
     expect(host.textContent).not.toContain("cannot start another reply under this month");
     expect(host.textContent).not.toContain("US$0.00");
     expect(host.textContent).toContain("not currently available");
@@ -212,7 +284,7 @@ describe("server-authoritative Skunkie monthly allowance", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ available: false, reason: "monthly_limit", budget: allowance(0.2, true) })))
       .mockResolvedValueOnce(new Response("Unavailable", { status: 503 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ available: true, budget: allowance() }))));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {}); enter("My retained question");
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {}); enter("My retained question");
     click("Check allowance"); await act(async () => {});
     expect(sendButton().disabled).toBe(true); expect(host.textContent).toContain("Last confirmed allowance");
     click("Check allowance"); await act(async () => {});
@@ -224,7 +296,7 @@ describe("server-authoritative Skunkie monthly allowance", () => {
   it("does not let a delayed opening status overwrite the newer chat allowance", async () => {
     let resolveStatus!: (response: Response) => void;
     vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/status") ? new Promise<Response>(resolve => { resolveStatus = resolve; }) : Promise.resolve(new Response(JSON.stringify({ reply: "Actual answer", budget: allowance(0.3, true) })))));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {}); enter("Question"); await submit(); enter("Next question");
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {}); enter("Question"); await submit(); enter("Next question");
     await act(async () => resolveStatus(new Response(JSON.stringify({ available: true, budget: allowance() }))));
     expect(host.textContent).toContain("Actual answer"); expect(host.textContent).toContain("US$0.30");
     expect(sendButton().disabled).toBe(true); expect(host.querySelector("textarea")?.value).toBe("Next question");
@@ -233,7 +305,7 @@ describe("server-authoritative Skunkie monthly allowance", () => {
   it("updates allowance from the successful response without discarding edits made during the request", async () => {
     let resolveChat!: (response: Response) => void;
     vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/status") ? Promise.resolve(new Response(JSON.stringify({ available: true, budget: allowance() }))) : new Promise<Response>(resolve => { resolveChat = resolve; })));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {}); enter("First question"); await submit(); enter("Draft for next time");
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {}); enter("First question"); await submit(); enter("Draft for next time");
     await act(async () => resolveChat(new Response(JSON.stringify({ reply: "Real answer", budget: allowance(0.2, true) }))));
     expect(host.textContent).toContain("Real answer"); expect(host.textContent).toContain("US$0.20");
     expect(host.querySelector("textarea")?.value).toBe("Draft for next time"); expect(sendButton().disabled).toBe(true);
@@ -243,8 +315,8 @@ describe("server-authoritative Skunkie monthly allowance", () => {
     let resolveA!: (response: Response) => void;
     vi.stubGlobal("fetch", vi.fn().mockImplementationOnce(() => new Promise<Response>(resolve => { resolveA = resolve; }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ available: true, budget: allowance(0.8) }))));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {}); enter("Private A draft");
-    auth.accounts = [{ homeAccountId: "account-b" }]; await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {});
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {}); enter("Private A draft");
+    auth.accounts = [{ homeAccountId: "account-b" }]; auth.instance.getActiveAccount.mockReturnValue(auth.accounts[0]); await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {});
     await act(async () => resolveA(new Response(JSON.stringify({ available: false, reason: "monthly_limit", budget: allowance(0.2, true) }))));
     expect(host.textContent).toContain("US$0.80"); expect(host.textContent).not.toContain("US$0.20");
     expect(host.querySelector("textarea")?.value).toBe(""); enter("Account B question"); expect(sendButton().disabled).toBe(false);
@@ -252,7 +324,7 @@ describe("server-authoritative Skunkie monthly allowance", () => {
 
   it("explains server-declared ineligibility without assigning a zero allowance", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response('{"available":false,"reason":"not_eligible"}')));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {}); enter("Typed draft");
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {}); enter("Typed draft");
     expect(host.textContent).toContain("This account is not eligible");
     expect(host.textContent).not.toContain("US$0.00"); expect(host.textContent).not.toContain("cannot start another reply");
     expect(sendButton().disabled).toBe(true); expect(host.querySelector("textarea")?.disabled).toBe(false);
@@ -260,7 +332,7 @@ describe("server-authoritative Skunkie monthly allowance", () => {
 
   it.each([{ ...allowance(), remainingUsd: -1 }, { ...allowance(), resetsAt: "invalid" }, { ...allowance(), exhausted: "true" }])("does not invent exhaustion from malformed allowance data", async budget => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ available: true, budget }))));
-    await render(<SkunkieCompanion />); click("Open Skunkie AI learning companion"); await act(async () => {}); enter("Editable question");
+    await render(<SkunkieCompanion />); click("Open Skunky AI learning companion"); await act(async () => {}); enter("Editable question");
     expect(host.textContent).toContain("not currently available"); expect(host.textContent).not.toContain("cannot start another reply");
     expect(sendButton().disabled).toBe(false);
   });

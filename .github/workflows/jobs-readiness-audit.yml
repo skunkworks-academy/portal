@@ -1,0 +1,35 @@
+name: Academy Jobs readiness audit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '45 5 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/jobs-readiness-audit.mjs'
+      - 'tests/jobs-readiness-audit.test.mjs'
+      - '.github/workflows/jobs-readiness-audit.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/jobs-readiness-audit.mjs'
+      - 'tests/jobs-readiness-audit.test.mjs'
+      - '.github/workflows/jobs-readiness-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned test dependencies
+        run: npm ci
+      - name: Validate fail-closed audit and sanitized output
+        run: npx vitest run tests/jobs-readiness-audit.test.mjs
+      - name: Probe public production health and auth without credentials
+        if: github.event_name != 'pull_request'
+        run: node scripts/jobs-readiness-audit.mjs

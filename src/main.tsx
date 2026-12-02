@@ -1,16 +1,16 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { PublicClientApplication } from "@azure/msal-browser";
+import { EventType, PublicClientApplication } from "@azure/msal-browser";
 import { MsalProvider } from "@azure/msal-react";
 import { App } from "./App";
 import { SkunkieCompanion } from "./SkunkieCompanion";
 import { PostSignInChoice } from "./PostSignInChoice";
-import { capturePublicReturn, clearPublicReturn } from "./public-return";
+import { capturePublicReturn, clearPublicReturn, publicReturnStorage, readPublicReturnHint, PUBLIC_RETURN_TTL } from "./public-return";
+import { selectedPortalAccount } from "./jobs/account";
 import { msalConfig } from "./authConfig";
 import { clearAuthResponseFromAddressBar } from "./auth-response-cleanup";
 import "./styles.css";
 import "./academy-brand-theme.css";
-import "./startup-fallback.css";
 import "./instructor-account-navigation";
 import "./staff-account-navigation";
 import "./workspace-card-navigation";
@@ -18,7 +18,7 @@ import "./form-field-metadata";
 
 // Load the Academy-wide menu only after Microsoft Entra has returned a valid account.
 // This prevents a pre-auth navigation leak or flash of workspace links.
-const academyNavigationUrl = "https://skunkworksacademy.com/assets/academy-navigation.js?v=2026.08.14.2&nav=2026.11.05.1";
+const academyNavigationUrl = "https://skunkworksacademy.com/assets/academy-navigation.js?v=2026.08.14.2&nav=2026.11.24.1";
 const msalInstance = new PublicClientApplication(msalConfig);
 const rootElement = document.getElementById("root");
 
@@ -27,7 +27,11 @@ function renderStartupError(error?: unknown) {
   rootElement.innerHTML = `
     <main class="portal-startup-fallback" id="main" tabindex="-1">
       <section class="portal-startup-card" role="alert">
-        <p class="portal-startup-eyebrow">SKUNKWORKS ACADEMY · SECURE SIGN-IN</p>
+        <div class="portal-startup-brand">
+          <img class="academy-entry-logo-light" src="/images/academy-mark-black.png" width="60" height="60" alt="" />
+          <img class="academy-entry-logo-dark" src="/images/academy-mark-white.png" width="60" height="60" alt="" />
+          <span>Skunkworks Academy</span>
+        </div>
         <h1>Microsoft sign-in could not start</h1>
         <p>Your browser could not initialise the secure sign-in session. Your account has not been changed.</p>
         <p>If you opened this page inside another app, use its menu to open
@@ -44,12 +48,16 @@ function renderStartupError(error?: unknown) {
 }
 
 async function bootstrapPortal() {
-  let returnStorage: Storage | null = null;
-  try { returnStorage = window.sessionStorage; } catch { /* Restricted browsers can still sign in. */ }
-  let { destination, cleanHref } = capturePublicReturn(window.location.href, returnStorage);
+  const returnStorage = publicReturnStorage();
+  const capturedAt = Date.now();
+  let { destination, cleanHref } = capturePublicReturn(window.location.href, returnStorage, capturedAt);
+  const returnExpiresAt = readPublicReturnHint(returnStorage, capturedAt)?.expiresAt ?? capturedAt + PUBLIC_RETURN_TTL;
   if (cleanHref !== window.location.href) window.history.replaceState(window.history.state, "", cleanHref);
 
   await msalInstance.initialize();
+  msalInstance.addEventCallback(event => {
+    if (event.eventType === EventType.LOGOUT_START) clearPublicReturn(returnStorage);
+  });
   // Authentication response errors are recoverable. Render the public sign-in
   // page so users can retry or open the portal in a full mobile browser.
   let redirectResult: Awaited<ReturnType<typeof msalInstance.handleRedirectPromise>> = null;
@@ -64,8 +72,13 @@ async function bootstrapPortal() {
   } finally {
     clearAuthResponseFromAddressBar();
   }
-  const activeAccount = redirectResult?.account ?? msalInstance.getActiveAccount() ?? msalInstance.getAllAccounts()[0];
+  if (redirectResult?.account) msalInstance.setActiveAccount(redirectResult.account);
+  const activeAccount = selectedPortalAccount(msalInstance.getAllAccounts(), msalInstance);
   if (activeAccount) msalInstance.setActiveAccount(activeAccount);
+  if (Date.now() >= returnExpiresAt) {
+    clearPublicReturn(returnStorage);
+    destination = null;
+  }
   if (!rootElement) throw new Error("Portal root element is missing.");
   const root = ReactDOM.createRoot(rootElement);
 
@@ -93,6 +106,7 @@ async function bootstrapPortal() {
   if (activeAccount && destination) {
     root.render(<React.StrictMode><PostSignInChoice
       returnTo={destination}
+      expiresAt={returnExpiresAt}
       onReturn={() => clearPublicReturn(returnStorage)}
       onPortal={() => { clearPublicReturn(returnStorage); renderPortal(); }}
     /></React.StrictMode>);
@@ -102,6 +116,7 @@ async function bootstrapPortal() {
 }
 
 void bootstrapPortal().catch((error) => {
+  clearPublicReturn(publicReturnStorage());
   clearAuthResponseFromAddressBar();
   renderStartupError(error);
 });

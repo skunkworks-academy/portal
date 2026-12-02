@@ -1,0 +1,19 @@
+name: Tenant connection storage guard
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'integration-contracts/**'
+      - 'api/lmsCosmosStore.ts'
+      - '.github/workflows/connection-store-validation.yml'
+permissions:
+  contents: read
+jobs:
+  connection-store:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test integration-contracts/verify-connection-store.mjs integration-contracts/verify-connection-composition.mjs integration-contracts/verify-tenant-scope.mjs integration-contracts/verify-tenant-authority.mjs

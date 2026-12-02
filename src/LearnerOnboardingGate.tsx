@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMsal } from "@azure/msal-react";
+import { portalAccountKey, selectedPortalAccount } from "./jobs/account";
 import type { AccountInfo } from "@azure/msal-browser";
 import { portalApi } from "./api";
+import { skunkworksTenantId } from "./authConfig";
+import { isTenantQualifiedSubject } from "./academy-tenant-policy";
 import { learningErrorMessage } from "./learning-errors";
 import type { SkunkieLearnerAssessment, SkunkieLearnerProfile } from "./learner-assessment/model";
 import { createLearnerJourney, journeyQuestions, type JourneyInput, type JourneyWorkspaceConfiguration } from "./learner-assessment/journey";
@@ -13,10 +16,10 @@ import "./learner-onboarding.css";
 
 type GateProps = { enabled: boolean; children: (profile: SkunkieLearnerProfile | null, edit: () => void) => ReactNode };
 export function LearnerOnboardingGate({ enabled, children }: GateProps) {
-  const { accounts } = useMsal();
-  const account = accounts[0];
+  const { accounts, instance } = useMsal();
+  const account = selectedPortalAccount(accounts, instance);
   if (!enabled || !account) return <>{children(null, () => undefined)}</>;
-  return <AccountOnboarding key={account.homeAccountId} account={account}>{children}</AccountOnboarding>;
+  return <AccountOnboarding key={portalAccountKey(account)} account={account}>{children}</AccountOnboarding>;
 }
 
 type Draft = { step: number; assessment: SkunkieLearnerAssessment; journey: JourneyInput; consent: boolean };
@@ -29,8 +32,15 @@ export function hasSavedLearnerJourney(profile: SkunkieLearnerProfile | null): b
   } catch { return false; }
 }
 export function learnerSubjectForAccount(account: AccountInfo): string {
-  const objectId = account.idTokenClaims?.oid;
-  return typeof objectId === "string" && objectId ? objectId : account.localAccountId || "";
+  const claims = account.idTokenClaims;
+  const oid = typeof claims?.oid === "string" && claims.oid ? claims.oid : account.localAccountId || "";
+  const tenant = (typeof claims?.tid === "string" && claims.tid ? claims.tid : account.tenantId || "").toLowerCase();
+  if (!oid) return "";
+  if (!tenant || tenant === skunkworksTenantId.toLowerCase()) return oid;
+  // Match the API's verified external-identity namespace. This is only a
+  // confirmation of the returned profile; backend token authorization is unchanged.
+  const subject = tenant + ":" + oid;
+  return isTenantQualifiedSubject(tenant, subject) ? subject : "";
 }
 function profileMatchesAccount(profile: SkunkieLearnerProfile, account: AccountInfo) {
   const expected = learnerSubjectForAccount(account);
@@ -84,6 +94,7 @@ function readDraft(accountId: string, profile: SkunkieLearnerProfile | null): Dr
 
 function AccountOnboarding({ account, children }: { account: AccountInfo; children: GateProps["children"] }) {
   const { instance } = useMsal();
+  const accountId = portalAccountKey(account);
   const [profile, setProfile] = useState<SkunkieLearnerProfile | null>(null);
   const [draft, setDraft] = useState<Draft>(() => initialDraft(null));
   const [loaded, setLoaded] = useState(false);
@@ -94,13 +105,13 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
   const [error, setError] = useState("");
   const [draftNotice, setDraftNotice] = useState("");
   const [retry, setRetry] = useState(0);
-  const [ui, setUi] = useState(() => readSkunkiePreferences(account.homeAccountId));
+  const [ui, setUi] = useState(() => readSkunkiePreferences(accountId));
   const generation = useRef(0);
   const saveRequest = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(draft.step);
   const ready = hasSavedLearnerJourney(profile) && !editing;
-  const voice = useSkunkieVoice(account.homeAccountId, !ready, text => setDraft(value => ({ ...value, assessment: { ...value.assessment, notes: `${value.assessment.notes || ""} ${text}`.trim().slice(0, 1000) } })));
+  const voice = useSkunkieVoice(accountId, !ready, text => setDraft(value => ({ ...value, assessment: { ...value.assessment, notes: `${value.assessment.notes || ""} ${text}`.trim().slice(0, 1000) } })));
   const prompts = ["Let’s build a learning space that works for your goal. What would you like to learn?", "Try two short practice examples. Choose I’m not sure whenever you need an explanation.", "Choose how to start. You can change every setting later, and your practice outcomes can guide the next activity.", "Review your choices and decide whether to save them to your Academy account."];
   useEffect(() => {
     const current = ++generation.current;
@@ -110,11 +121,11 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
     void portalApi.mySkunkieAssessment({ instance, account }, abort.signal).then(saved => {
       if (current !== generation.current) return;
       if (saved && !profileMatchesAccount(saved, account)) throw new Error("The learner profile could not be matched to this Microsoft account.");
-      setProfile(saved); setDraft(readDraft(account.homeAccountId, saved)); setLoaded(true);
-    }).catch(e => { if (current === generation.current) { setDraft(readDraft(account.homeAccountId, null)); setError(`${learningErrorMessage(e, "assessment")} Your saved profile could not be checked. Retry before saving a new setup.`); } })
+      setProfile(saved); setDraft(readDraft(accountId, saved)); setLoaded(true);
+    }).catch(e => { if (current === generation.current) { setDraft(readDraft(accountId, null)); setError(`${learningErrorMessage(e, "assessment")} Your saved profile could not be checked. Retry before saving a new setup.`); } })
       .finally(() => { window.clearTimeout(timeout); if (current === generation.current) setLoading(false); });
     return () => { generation.current++; window.clearTimeout(timeout); abort.abort(); saveRequest.current?.abort(); };
-  }, [account.homeAccountId, instance, retry]);
+  }, [accountId, instance, retry]);
   useEffect(() => {
     document.body.toggleAttribute("data-portal-onboarding", !ready);
     window.dispatchEvent(new CustomEvent("skunkworksacademy:onboarding-state", { detail: { active: !ready } }));
@@ -122,9 +133,9 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
   }, [ready]);
   useEffect(() => {
     if (!loaded || ready) return;
-    try { sessionStorage.setItem(onboardingDraftKey(account.homeAccountId), JSON.stringify({ ...draft, consent: false })); }
+    try { sessionStorage.setItem(onboardingDraftKey(accountId), JSON.stringify({ ...draft, consent: false })); }
     catch { setDraftNotice("This browser cannot keep an unfinished draft after you leave. Keep this page open until saving succeeds."); }
-  }, [draft, loaded, ready, account.homeAccountId]);
+  }, [draft, loaded, ready, accountId]);
   useEffect(() => {
     if (!ready && !loading) {
       heading.current?.focus({ preventScroll: true });
@@ -134,10 +145,10 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
   }, [draft.step, ready, loading]);
   function patchAssessment(change: Partial<SkunkieLearnerAssessment>) { setDraft(value => ({ ...value, assessment: { ...value.assessment, ...change } })); }
   function patchConfiguration(change: Partial<JourneyWorkspaceConfiguration>) { setDraft(value => ({ ...value, journey: { ...value.journey, workspaceConfiguration: { ...value.journey.workspaceConfiguration, ...change } } })); }
-  function edit() { setDraft(readDraft(account.homeAccountId, profile)); setEditing(true); setError(""); }
+  function edit() { setDraft(readDraft(accountId, profile)); setEditing(true); setError(""); }
   function showAvatar() {
     const next = { ...ui, showAvatar: !ui.showAvatar }; setUi(next);
-    if (!saveSkunkiePreferences(account.homeAccountId, next)) setDraftNotice("Avatar choice applies to this session; browser storage is unavailable.");
+    if (!saveSkunkiePreferences(accountId, next)) setDraftNotice("Avatar choice applies to this session; browser storage is unavailable.");
   }
   async function save() {
     if (!loaded || busy || !draft.consent || !draft.assessment.preferredApproaches.length || draft.journey.checkAnswers.length !== journeyQuestions.length) return;
@@ -153,7 +164,7 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
       if (current !== generation.current) return;
       if (!confirmsLearnerSubmission(saved, submitted, account)) throw new Error("The service has not confirmed this account’s submitted learning setup. Keep these answers and retry.");
       setProfile(saved); setEditing(false);
-      try { sessionStorage.removeItem(onboardingDraftKey(account.homeAccountId)); } catch { /* A confirmed server save remains authoritative. */ }
+      try { sessionStorage.removeItem(onboardingDraftKey(accountId)); } catch { /* A confirmed server save remains authoritative. */ }
     } catch (e) {
       if (current === generation.current) setError(`${learningErrorMessage(e, "assessment")} Your answers are still here. The learner workspace will open after a confirmed save.`);
     } finally { window.clearTimeout(timeout); if (current === generation.current) { setBusy(false); saveRequest.current = null; } }
@@ -169,7 +180,7 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
       if (current !== generation.current) return;
       setProfile(null); setDraft(initialDraft(null)); setEditing(false);
       setDraftNotice("Your saved learner setup was deleted. You can create a new plan when ready.");
-      try { sessionStorage.removeItem(onboardingDraftKey(account.homeAccountId)); }
+      try { sessionStorage.removeItem(onboardingDraftKey(accountId)); }
       catch { setDraftNotice("Your saved account setup was deleted. This browser could not clear its draft; close this tab to discard it."); }
     } catch (e) {
       if (current === generation.current) setError(`${learningErrorMessage(e, "assessment")} Deletion could not be confirmed. Your current answers are still here; retry when the service is available.`);
@@ -178,10 +189,10 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
   if (ready) return <>{children(profile, edit)}</>;
   const config = draft.journey.workspaceConfiguration;
   return <main className="learner-onboarding" aria-labelledby="learner-setup-title">
-    <div className="learner-onboarding__essential"><a href="?account=profile">My account</a><a href="https://skunkworksacademy.com/contact.html">Help</a><button type="button" onClick={showAvatar}>{ui.showAvatar ? "Use text only" : "Show Skunkie"}</button></div>
+    <div className="learner-onboarding__essential"><a href="?account=profile">My account</a><a href="https://skunkworksacademy.com/contact.html">Help</a><button type="button" onClick={showAvatar}>{ui.showAvatar ? "Use text only" : "Show Skunky"}</button></div>
     {ui.showAvatar && <div className="learner-onboarding__avatar"><SkunkieAvatar active={!loading} activity={voice.listening ? "listening" : voice.speaking ? "speaking" : busy || loading ? "thinking" : draft.step === 0 ? "wave" : "idle"} /></div>}
     <section className="learner-onboarding__conversation">
-      <p className="learner-onboarding__eyebrow">Skunkie · Your learning companion</p>
+      <p className="learner-onboarding__eyebrow">Skunky · Your learning companion</p>
       <h1 id="learner-setup-title" ref={heading} tabIndex={-1}>{loading ? "Checking your saved learning setup…" : ["What would you like to work toward?", "Let’s try two short examples", "Make this learning space yours", "Review and save your starting plan"][draft.step]}</h1>
       {!loading && <><p>{prompts[draft.step]}</p><p className="learner-onboarding__progress">Step {draft.step + 1} of 4</p></>}
       {error && <div role="alert"><p>{error}</p>{!loaded && <button type="button" disabled={loading} onClick={() => setRetry(value => value + 1)}>Retry account check</button>}</div>}
@@ -190,7 +201,7 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
         <fieldset disabled={busy || !loaded}>
           {draft.step === 0 && <>
             <label>Your goal<select value={draft.assessment.studyGoal} onChange={event => patchAssessment({ studyGoal: event.target.value as SkunkieLearnerAssessment["studyGoal"] })}><option value="skills">Develop practical skills</option><option value="career">Explore a career direction</option><option value="certification">Prepare for a certification</option><option value="explore">Find a starting point</option></select></label>
-            <label>Tell Skunkie what you want to work on<textarea rows={2} maxLength={1000} value={draft.assessment.notes || ""} onChange={event => patchAssessment({ notes: event.target.value })} placeholder="A task, subject or question you want help with" /></label>
+            <label>Tell Skunky what you want to work on<textarea rows={2} maxLength={1000} value={draft.assessment.notes || ""} onChange={event => patchAssessment({ notes: event.target.value })} placeholder="A task, subject or question you want help with" /></label>
             <label>Topics you’re interested in <small>(separate with commas)</small><input value={draft.assessment.interests.join(",")} maxLength={240} onChange={event => patchAssessment({ interests: event.target.value.split(",").slice(0, 12).map(s => s.slice(0, 80)) })} /></label>
             <label>How confident do you feel about getting started?<select value={draft.assessment.selfRatedConfidence} onChange={event => patchAssessment({ selfRatedConfidence: Number(event.target.value) as 1 | 2 | 3 | 4 | 5 })}>{[1,2,3,4,5].map(n => <option key={n} value={n}>{n} — {n === 1 ? "New to this" : n === 5 ? "Very confident" : "Some confidence"}</option>)}</select></label>
             <p className="learner-onboarding__hint">This is your own confidence rating. It does not measure ability or assign a learning style.</p>

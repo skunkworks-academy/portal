@@ -1,40 +1,45 @@
-# Next release: Academy identity-first user experience
+# Academy registration and public-page return release
 
-Status: release candidate in GitHub PRs, not yet deployed or declared production-ready.
+Status: PR #177 reconciled with current Portal identity and brand behaviour on 2 December 2026. The new registration and return flow remains a release candidate; synthetic tests do not establish live Microsoft acceptance.
 
-## Decision and scope
+The existing-runtime account-isolation and preference-storage repair is tracked separately in PR #207. This candidate retains that repair and the newer tenant protections.
 
-**Priority 0 — learner account registration and sign-in.** Use the current Microsoft identity flow (`/common`, supporting configured personal and work/school accounts) as the only login authority for this iteration. Public users who already have Microsoft accounts choose **Create learner profile** to authenticate and enter protected learner onboarding. Users without one follow Microsoft's official `signup.live.com` account creation and return to the Academy. Skunkworks does **not** collect user passwords. A first-time Microsoft login is not proof of a completed Academy registration; success requires persisted learner-profile confirmation after explicit learner consent. Staff and Instructor privileges must never be inferred from an external tenant or an unauthenticated UI role switch.
+## Identity and access contract
 
-**Priority 1 — secure session persistence.** The existing MSAL SPA uses `sessionStorage` and is the current compatibility flow. The durable target is the already-implemented Entra BFF with Azure Table-backed, opaque, host-only `__Host-swa_session` cookies, server-side revocation, callback browser-binding, PKCE S256 and CSRF-validated logout. Do not assert global SSO is active or switch to `bff-session` mode before Azure Front Door/Entra/Key Vault/managed identity deployment and end-to-end verification. Do not introduce localStorage bearer-token sharing or broad `.skunkworksacademy.com` session cookies.
+Microsoft Entra/MSAL remains the only sign-in authority. The existing `/common` configuration supports configured personal and work/school accounts. **Create learner profile** invokes the same Microsoft sign-in as the existing sign-in action; users without a Microsoft account can follow the official `signup.live.com` link. The Academy does not collect passwords.
 
-**Priority 2 — return to original public page.** `portal#177` validates and temporarily stores a navigation-only `returnTo` hint with a 30-minute expiry and a post-authentication choice to **Return to page** or **Open my portal**. `www#149` adds the companion public links. Deploy the portal first and the public helper second. Returning to a public page does not itself create a local session there; its own BFF must be deployed for the header to show authenticated state.
+A Microsoft account, a saved Academy profile, and provisioned learning access are separate states. Learning onboarding remains restricted to the verified Digital/Africa tenant policy and API membership/SCIM checks. A personal Microsoft account must not acquire protected learning, Instructor or Staff access merely by using the registration action. Assessment/profile consent and successful server persistence must be observed before claiming completed onboarding.
 
-## Repository dependencies and release order
+The selected Microsoft account is used consistently across Portal, learner and companion requests. Browser drafts, preferences, pending responses and workspace state are scoped to the complete MSAL account/tenant profile. A cached account is usable only when Microsoft explicitly selects it. A missing or removed active selection fails closed, even when one other account remains cached. A blocked preference store cannot block Microsoft sign-in; verified claims still determine the default workspace and permitted choices.
 
-| Order | PR | Acceptance condition |
-| --- | --- | --- |
-| 1 | `skunkworks-academy/portal#177` | Registration CTA and Microsoft sign-in verified, permission-isolated onboarding, return chooser, Vitest/security checks green |
-| 2 | `skunkworks-academy/www#149` | Public Sign in links validated against exact hosts, filters and fragments retained, no nested redirects, all checks green |
-| 3 | `skunkworks-academy/portal#178` | Azure identity edge in approved staging, Front Door origin restrictions and managed certificates verified |
-| 4 | `skunkworks-academy/www#150` | Same-origin session-aware global header, gated on actual deployed BFF and security/visual checks |
+## Public-page return
 
-All dependent PRs must be reviewed and reconciled before merging; overlapping edits to the shared header or Connections must be resolved by integration testing, never by force-merge.
+PR #177 accepts a validated navigation-only `returnTo`, removes it before Microsoft records the login request URL, and retains it for at most 30 minutes in tab-scoped session storage. After account resolution, the user can choose **Return to page** or **Open my portal**. Expiry is rechecked after authentication and while the chooser is open. Cancellation, startup failure, logout and a completed choice clear the hint. If storage is blocked, an immediate in-memory choice can still work; a hint is not promised to survive a full Microsoft redirect.
 
-## Required E2E release checklist
+Exact HTTPS host matching, path validation, OAuth parameter rejection and duplicate-hint rejection remain mandatory. Returning to a public page does not establish a session on that origin or change permissions. The hint never becomes an OIDC callback or a BFF login return path.
 
-1. First-time personal Microsoft account completes sign-in and consenting learner onboarding, persists learner assessment/profile in the authorised backend, reloads, and retains the same profile without exposing it to another account.
-2. Existing authorised work account signs in; verified role-based permissions are enforced in APIs. External account impersonation of `Portal.Staff` or `Portal.Admin` fails closed.
-3. Cancelled login, blocked storage, expired hints, invalid tenant, denied consent, failed backend, and sign-out all fail safely without showing another user's account.
-4. Public site `/courses/?q=cloud#requirements` leads to Portal login; after login user may return to the exact approved URL or open Portal. Evil URLs, OAuth query/hash tokens, and duplicate `returnTo` are rejected.
-5. Front Door `/auth/*` and `/session` work from the exact original origin. Wrong host, forged forwarded headers, missing `X-Azure-FDID`, unbound callback, CSRF attack and direct Azure Functions origin requests fail. Validate TLS and no-cache headers.
-6. Mobile 360px/390px, desktop, keyboard, light/dark and screen readers pass; connection catalogue and shared header retain behaviour.
-7. GitHub CI, platform/visual regression, CodeQL/security and staging authentication smoke tests are green; deployment rollback to MSAL is documented.
+## Dependency and rollout order
 
-## Out of scope this release
+| Change | Gate |
+| --- | --- |
+| Portal #177 registration and return chooser | Current CI/review plus observed Microsoft authentication, cancellation, permission isolation, profile persistence and mobile/desktop acceptance before merge and deployment |
+| Public helper in www #149, with acceptance coverage in #148 | Code is merged; production remains opt-in. Enable only after Portal #177 has been deployed and the real end-to-end flow is accepted |
+| Same-origin BFF/Front Door in Portal #178 | Separate Azure, Entra, Key Vault, managed identity, DNS/TLS and trusted-ingress acceptance before activation |
+| Session-aware public header in www #150 | Enable per origin only after its BFF session, expiry, CSRF and logout behaviour is independently verified |
 
-Dataverse profile synchronisation, Microsoft 365 MCP administration, Shopify customer authentication bridge, new staff provisioning and cross-customer delegated Microsoft Graph operations. These require separate access/consent workflows and cannot block the learner sign-in release.
+The existing MSAL compatibility flow continues to use `sessionStorage`. No localStorage bearer-token sharing, parent-domain session cookie or identity-mode switch is introduced. Preserve host-only HttpOnly BFF cookies, PKCE, callback browser binding and server-side revocation controls.
 
-## Deployment gate
+## Remaining live acceptance
 
-No production cutover until real Azure configuration and DNS changes have been authorized, dedicated Function origins and secret references verified, exact redirect URIs registered, and an observed end-to-end first-time sign-in completed.
+1. A permitted first-time learner signs in, explicitly consents, saves a genuine profile/assessment to the authorised backend and reloads to the same persisted record. Verify a first-time personal Microsoft account separately: permitted profile operations work and organisation learning access remains denied unless explicitly provisioned.
+2. An authorised work account retains its actual Student/Instructor/Staff permissions. Test two cached accounts and the same home account represented in different tenant profiles; neither identity may inherit the other's draft, preference, response or workspace choice.
+3. Cancelled sign-in, denied consent/tenant/role, blocked storage, expired return hints, failed backend and logout recover safely. Test retries without displaying another user's account.
+4. Start from `/courses/?q=cloud#requirements`, complete Microsoft authentication, and verify both destination choices. Reject unsafe destinations, OAuth query/hash payloads and duplicate `returnTo`.
+5. At 360px/390px and desktop widths, verify keyboard focus, screen-reader announcements, light/dark themes and Connections filtering/saving/planning. The local navigation fallback must remain usable if canonical scripts fail or arrive late.
+6. Complete current CI, security review and deployment rollback checks. Record actual test-account/tenant acceptance without committing tokens or private profile contents.
+
+For the separate BFF rollout, additionally verify exact-origin `/auth/*` and `/session`, trusted Front Door ingress, callback binding, CSRF, TLS/cache controls, direct-origin rejection and coordinated logout. Successful frontend tests are not evidence that these infrastructure gates have passed.
+
+## Scope limits
+
+This change does not grant new tenant access, alter SCIM provisioning, expand Graph permissions, create production accounts, activate Dataverse/Shopify integrations or enable global SSO. Existing backend access policies and production rollout flags remain authoritative.

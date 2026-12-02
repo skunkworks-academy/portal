@@ -28,8 +28,17 @@ param sharePointHostname string
 @description('Server-relative SharePoint site path used for learner-enrolment records.')
 param sharePointSitePath string = '/sites/InstructorPortal'
 
+param jobsDataverseUrl string = 'https://sw.crm14.dynamics.com'
+@description('Verified Entra tenant ID for dedicated Jobs Dataverse environment; blank until approved.')
+param jobsDataverseTenantId string = ''
+param jobsDataversePrefix string = ''
+param jobsDataverseClientId string = ''
+param jobsDataverseSecretUri string = ''
+
 var requestedAllowedOrigins = [for origin in split(allowedOrigins, ','): trim(origin)]
 var parsedAllowedOrigins = union(requestedAllowedOrigins, [
+  'https://www.skunkworksacademy.com'
+  'https://skunkworksacademy.com'
   'https://portal.skunkworksacademy.com'
   'https://skunkworks-academy.github.io'
 ])
@@ -158,6 +167,30 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         supportCredentials: false
       }
       appSettings: [
+        {
+          name: 'JOBS_DATAVERSE_URL'
+          value: jobsDataverseUrl
+        }
+        {
+          name: 'JOBS_DATAVERSE_TENANT_ID'
+          value: jobsDataverseTenantId
+        }
+        {
+          name: 'JOBS_DATAVERSE_PREFIX'
+          value: jobsDataversePrefix
+        }
+        {
+          name: 'JOBS_DATAVERSE_CLIENT_ID'
+          value: jobsDataverseClientId
+        }
+        {
+          name: 'JOBS_DATAVERSE_CLIENT_SECRET'
+          value: empty(jobsDataverseSecretUri) ? '' : '@Microsoft.KeyVault(SecretUri=${jobsDataverseSecretUri})'
+        }
+        {
+          name: 'JOBS_HOST_TENANT_ID'
+          value: tenant().tenantId
+        }
         {
           name: 'LMS_COSMOS_ENDPOINT'
           value: lmsAccount.properties.documentEndpoint

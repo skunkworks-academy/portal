@@ -27,14 +27,18 @@ document.querySelectorAll('a[href]').forEach(decorateSignIn);
 // The canonical runtime replaces the functional no-JavaScript fallback header.
 // Hide/remove it only after the shared header actually exists, never on request.
 const fallback = document.querySelector('header[data-fallback-header="true"]');
-const observer = new MutationObserver(() => {
+// The shared runtime may start its chrome guard before its header script arrives.
+// Preserve the usable fallback until the replacement is present in the document.
+fallback?.setAttribute("data-sk-preserve-header", "");
+function replaceFallback() {
   if (!document.querySelector(".swa-global-nav")) return;
   fallback?.remove();
   document.body.classList.remove("menu-open");
   observer.disconnect();
-});
+}
+const observer = new MutationObserver(replaceFallback);
 observer.observe(document.body, { childList: true, subtree: true });
-window.setTimeout(() => observer.disconnect(), 30000);
+replaceFallback();
 
 if (!document.querySelector('script[data-skunkworks-global-nav]')) {
   const script = document.createElement("script");
