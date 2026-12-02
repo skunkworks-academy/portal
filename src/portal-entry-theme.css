@@ -3,7 +3,7 @@
 @import "@fontsource-variable/inter/wght.css";
 @import "@fontsource-variable/open-sans/wght.css";
 
-:is(.academy-login, .boot, .portal-startup-fallback) {
+:is(.academy-login, .boot, .portal-startup-fallback, .post-sign-in) {
   color-scheme: light dark;
   --entry-display: "Inter Variable", "Segoe UI", Arial, sans-serif;
   --entry-body: "Open Sans Variable", "Segoe UI", Arial, sans-serif;
@@ -23,13 +23,13 @@
 
 /* Explicit shell preferences take precedence over the operating system. */
 @media (prefers-color-scheme: dark) {
-  :is(.academy-login, .boot, .portal-startup-fallback) {
+  :is(.academy-login, .boot, .portal-startup-fallback, .post-sign-in) {
     --entry-light-logo: none;
     --entry-dark-logo: block;
   }
 }
 
-:root:is([data-theme="dark"], [data-swa-theme="dark"]) :is(.academy-login, .boot, .portal-startup-fallback) {
+:root:is([data-theme="dark"], [data-swa-theme="dark"]) :is(.academy-login, .boot, .portal-startup-fallback, .post-sign-in) {
   color-scheme: dark;
   --entry-canvas: var(--sw-dark-canvas);
   --entry-surface: var(--sw-dark-surface);
@@ -40,7 +40,7 @@
   --entry-dark-logo: block;
 }
 
-:root:is([data-theme="light"], [data-swa-theme="light"]) :is(.academy-login, .boot, .portal-startup-fallback) {
+:root:is([data-theme="light"], [data-swa-theme="light"]) :is(.academy-login, .boot, .portal-startup-fallback, .post-sign-in) {
   color-scheme: light;
   --entry-canvas: var(--sw-white);
   --entry-surface: var(--sw-off-white);

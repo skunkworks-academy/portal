@@ -9,7 +9,9 @@ const runtime = vi.hoisted(() => ({
   getActiveAccount: vi.fn(), getAllAccounts: vi.fn(), render: vi.fn()
 }));
 vi.mock("@azure/msal-browser", () => ({
+  EventType: { LOGOUT_START: "msal:logoutStart" },
   PublicClientApplication: class {
+    addEventCallback = vi.fn();
     initialize = runtime.initialize;
     handleRedirectPromise = runtime.handleRedirectPromise;
     setActiveAccount = runtime.setActiveAccount;

@@ -1,10 +1,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { PublicClientApplication } from "@azure/msal-browser";
+import { EventType, PublicClientApplication } from "@azure/msal-browser";
 import { MsalProvider } from "@azure/msal-react";
 import { App } from "./App";
-import { selectedPortalAccount } from "./jobs/account";
 import { SkunkieCompanion } from "./SkunkieCompanion";
+import { PostSignInChoice } from "./PostSignInChoice";
+import { capturePublicReturn, clearPublicReturn, publicReturnStorage, readPublicReturnHint, PUBLIC_RETURN_TTL } from "./public-return";
+import { selectedPortalAccount } from "./jobs/account";
 import { msalConfig } from "./authConfig";
 import { clearAuthResponseFromAddressBar } from "./auth-response-cleanup";
 import "./styles.css";
@@ -46,7 +48,16 @@ function renderStartupError(error?: unknown) {
 }
 
 async function bootstrapPortal() {
+  const returnStorage = publicReturnStorage();
+  const capturedAt = Date.now();
+  let { destination, cleanHref } = capturePublicReturn(window.location.href, returnStorage, capturedAt);
+  const returnExpiresAt = readPublicReturnHint(returnStorage, capturedAt)?.expiresAt ?? capturedAt + PUBLIC_RETURN_TTL;
+  if (cleanHref !== window.location.href) window.history.replaceState(window.history.state, "", cleanHref);
+
   await msalInstance.initialize();
+  msalInstance.addEventCallback(event => {
+    if (event.eventType === EventType.LOGOUT_START) clearPublicReturn(returnStorage);
+  });
   // Authentication response errors are recoverable. Render the public sign-in
   // page so users can retry or open the portal in a full mobile browser.
   let redirectResult: Awaited<ReturnType<typeof msalInstance.handleRedirectPromise>> = null;
@@ -54,6 +65,8 @@ async function bootstrapPortal() {
   try {
     redirectResult = await msalInstance.handleRedirectPromise();
   } catch (error) {
+    clearPublicReturn(returnStorage);
+    destination = null;
     console.error("Microsoft redirect sign-in could not finish");
     startupNotice = "Microsoft sign-in could not finish in this browser. Try again or open the portal directly in Safari or Chrome.";
   } finally {
@@ -61,29 +74,49 @@ async function bootstrapPortal() {
   }
   if (redirectResult?.account) msalInstance.setActiveAccount(redirectResult.account);
   const activeAccount = selectedPortalAccount(msalInstance.getAllAccounts(), msalInstance);
-  if (activeAccount) {
-    msalInstance.setActiveAccount(activeAccount);
-    const menu = document.createElement("script");
-    menu.src = academyNavigationUrl;
-    menu.defer = true;
-    menu.dataset.skunkworksGlobalNav = "v9";
-    menu.onerror = () => console.warn("Academy navigation script could not load.");
-    document.head.append(menu);
+  if (activeAccount) msalInstance.setActiveAccount(activeAccount);
+  if (Date.now() >= returnExpiresAt) {
+    clearPublicReturn(returnStorage);
+    destination = null;
+  }
+  if (!rootElement) throw new Error("Portal root element is missing.");
+  const root = ReactDOM.createRoot(rootElement);
+
+  function renderPortal() {
+    if (activeAccount && !document.querySelector('script[data-skunkworks-global-nav="v9"]')) {
+      const menu = document.createElement("script");
+      menu.src = academyNavigationUrl;
+      menu.defer = true;
+      menu.dataset.skunkworksGlobalNav = "v9";
+      menu.onerror = () => console.warn("Academy navigation script could not load.");
+      document.head.append(menu);
+    }
+    root.render(
+      <React.StrictMode>
+        <MsalProvider instance={msalInstance}>
+          <App startupNotice={startupNotice} />
+          <SkunkieCompanion />
+        </MsalProvider>
+      </React.StrictMode>
+    );
   }
 
-  if (!rootElement) throw new Error("Portal root element is missing.");
-
-  ReactDOM.createRoot(rootElement).render(
-    <React.StrictMode>
-      <MsalProvider instance={msalInstance}>
-        <App startupNotice={startupNotice} />
-        <SkunkieCompanion />
-      </MsalProvider>
-    </React.StrictMode>
-  );
+  // A public navigation hint is not proof of authentication or authorization.
+  // Do not render the private workspace or companion before the user's choice.
+  if (activeAccount && destination) {
+    root.render(<React.StrictMode><PostSignInChoice
+      returnTo={destination}
+      expiresAt={returnExpiresAt}
+      onReturn={() => clearPublicReturn(returnStorage)}
+      onPortal={() => { clearPublicReturn(returnStorage); renderPortal(); }}
+    /></React.StrictMode>);
+  } else {
+    renderPortal();
+  }
 }
 
 void bootstrapPortal().catch((error) => {
+  clearPublicReturn(publicReturnStorage());
   clearAuthResponseFromAddressBar();
   renderStartupError(error);
 });

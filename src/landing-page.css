@@ -243,3 +243,42 @@
     font-size: 2.25rem;
   }
 }
+
+/* Registration uses the same Microsoft sign-in and current Academy entry tokens. */
+.academy-login-registration {
+  display: grid;
+  gap: .75rem;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--entry-border);
+}
+
+.academy-login-registration > p {
+  margin: 0;
+  font-size: .875rem;
+}
+
+.academy-login .academy-login-register-button {
+  width: 100%;
+  min-height: 48px;
+  padding: .75rem 1rem;
+  border: 1px solid var(--entry-text);
+  border-radius: .5rem;
+  color: var(--entry-text);
+  background: var(--entry-surface);
+  font: 700 1rem/1.4 var(--entry-body);
+  cursor: pointer;
+}
+
+.academy-login .academy-login-register-button:hover:not(:disabled) {
+  background: var(--entry-canvas);
+}
+
+.academy-login .academy-login-register-button:disabled {
+  opacity: .8;
+  cursor: progress;
+}
+
+.academy-login-register-help a {
+  text-decoration: underline;
+}

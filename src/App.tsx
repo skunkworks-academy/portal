@@ -481,7 +481,7 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
   }, [activeRole, profile?.name, accountKey, instance, availableRoles.join(",")]);
 
   if (!profile) {
-    return <PortalLanding jobs={jobsPage} startupNotice={startupNotice} onSignIn={() => jobsPage ? instance.loginRedirect({ ...loginRequest, redirectStartPage: window.location.origin + "/?workspace=jobs" }) : signIn("Student")} />;
+    return <PortalLanding jobs={jobsPage} startupNotice={startupNotice} onSignIn={() => jobsPage ? instance.loginRedirect({ ...loginRequest, redirectStartPage: window.location.origin + "/?workspace=jobs" }) : signIn("Student")} onRegister={() => signIn("Student")} />;
   }
 
   if (jobsPage && auth) return <Suspense fallback={<main id="main" role="status">Opening your career workspace…</main>}><JobsWorkspace auth={auth} onSignOut={() => void signOut()} /></Suspense>;
