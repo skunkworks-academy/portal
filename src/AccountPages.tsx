@@ -3,6 +3,7 @@ import type { AccountInfo, IPublicClientApplication } from "@azure/msal-browser"
 import { portalAccountKey } from "./jobs/account";
 import { portalApi } from "./api";
 import { AccountProfileController } from "./account-profile";
+import { BasicProfileImport } from "./BasicProfileImport";
 import { accountPreferencesEvent, browserStorage, readAccountPreferences, saveAccountPreferences, validateAccountPreferences, type AccountUiPreferences } from "./account-preferences";
 import type { PortalRole, UserProfile } from "./types";
 import "./account-pages.css";
@@ -65,6 +66,7 @@ function ProfileForm({ auth, profile, activeRole }: AccountPagesProps) {
     <p>Your display name, contact details and bio are saved to your Academy profile. Your Microsoft identity and permissions are unchanged.</p>
     <p className="account-note">Microsoft sign-in: <strong>{profile.username}</strong> · Current workspace: <strong>{activeRole === "Student" ? "Learner" : activeRole}</strong></p>
     {state.error && <div className="account-error" role="alert"><p>{state.error}</p>{!state.ready && <button type="button" disabled={state.loading} onClick={() => void controller.load()}>{state.loading ? "Loading profile…" : "Retry loading profile"}</button>}</div>}
+    <BasicProfileImport controller={controller} state={state} accountLabel={profile.username} />
     <form onSubmit={event => { event.preventDefault(); void controller.save(); }} aria-busy={state.saving || state.loading}>
       <fieldset className="account-fields" disabled={state.saving}>
         <legend className="account-sr-only">Editable Academy profile details</legend>
