@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMsal } from "@azure/msal-react";
+import { portalAccountKey, selectedPortalAccount } from "./jobs/account";
 import type { AccountInfo } from "@azure/msal-browser";
 import { portalApi } from "./api";
 import { skunkworksTenantId } from "./authConfig";
@@ -15,10 +16,10 @@ import "./learner-onboarding.css";
 
 type GateProps = { enabled: boolean; children: (profile: SkunkieLearnerProfile | null, edit: () => void) => ReactNode };
 export function LearnerOnboardingGate({ enabled, children }: GateProps) {
-  const { accounts } = useMsal();
-  const account = accounts[0];
+  const { accounts, instance } = useMsal();
+  const account = selectedPortalAccount(accounts, instance);
   if (!enabled || !account) return <>{children(null, () => undefined)}</>;
-  return <AccountOnboarding key={account.homeAccountId} account={account}>{children}</AccountOnboarding>;
+  return <AccountOnboarding key={portalAccountKey(account)} account={account}>{children}</AccountOnboarding>;
 }
 
 type Draft = { step: number; assessment: SkunkieLearnerAssessment; journey: JourneyInput; consent: boolean };
@@ -93,6 +94,7 @@ function readDraft(accountId: string, profile: SkunkieLearnerProfile | null): Dr
 
 function AccountOnboarding({ account, children }: { account: AccountInfo; children: GateProps["children"] }) {
   const { instance } = useMsal();
+  const accountId = portalAccountKey(account);
   const [profile, setProfile] = useState<SkunkieLearnerProfile | null>(null);
   const [draft, setDraft] = useState<Draft>(() => initialDraft(null));
   const [loaded, setLoaded] = useState(false);
@@ -103,13 +105,13 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
   const [error, setError] = useState("");
   const [draftNotice, setDraftNotice] = useState("");
   const [retry, setRetry] = useState(0);
-  const [ui, setUi] = useState(() => readSkunkiePreferences(account.homeAccountId));
+  const [ui, setUi] = useState(() => readSkunkiePreferences(accountId));
   const generation = useRef(0);
   const saveRequest = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(draft.step);
   const ready = hasSavedLearnerJourney(profile) && !editing;
-  const voice = useSkunkieVoice(account.homeAccountId, !ready, text => setDraft(value => ({ ...value, assessment: { ...value.assessment, notes: `${value.assessment.notes || ""} ${text}`.trim().slice(0, 1000) } })));
+  const voice = useSkunkieVoice(accountId, !ready, text => setDraft(value => ({ ...value, assessment: { ...value.assessment, notes: `${value.assessment.notes || ""} ${text}`.trim().slice(0, 1000) } })));
   const prompts = ["Let’s build a learning space that works for your goal. What would you like to learn?", "Try two short practice examples. Choose I’m not sure whenever you need an explanation.", "Choose how to start. You can change every setting later, and your practice outcomes can guide the next activity.", "Review your choices and decide whether to save them to your Academy account."];
   useEffect(() => {
     const current = ++generation.current;
@@ -119,11 +121,11 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
     void portalApi.mySkunkieAssessment({ instance, account }, abort.signal).then(saved => {
       if (current !== generation.current) return;
       if (saved && !profileMatchesAccount(saved, account)) throw new Error("The learner profile could not be matched to this Microsoft account.");
-      setProfile(saved); setDraft(readDraft(account.homeAccountId, saved)); setLoaded(true);
-    }).catch(e => { if (current === generation.current) { setDraft(readDraft(account.homeAccountId, null)); setError(`${learningErrorMessage(e, "assessment")} Your saved profile could not be checked. Retry before saving a new setup.`); } })
+      setProfile(saved); setDraft(readDraft(accountId, saved)); setLoaded(true);
+    }).catch(e => { if (current === generation.current) { setDraft(readDraft(accountId, null)); setError(`${learningErrorMessage(e, "assessment")} Your saved profile could not be checked. Retry before saving a new setup.`); } })
       .finally(() => { window.clearTimeout(timeout); if (current === generation.current) setLoading(false); });
     return () => { generation.current++; window.clearTimeout(timeout); abort.abort(); saveRequest.current?.abort(); };
-  }, [account.homeAccountId, instance, retry]);
+  }, [accountId, instance, retry]);
   useEffect(() => {
     document.body.toggleAttribute("data-portal-onboarding", !ready);
     window.dispatchEvent(new CustomEvent("skunkworksacademy:onboarding-state", { detail: { active: !ready } }));
@@ -131,9 +133,9 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
   }, [ready]);
   useEffect(() => {
     if (!loaded || ready) return;
-    try { sessionStorage.setItem(onboardingDraftKey(account.homeAccountId), JSON.stringify({ ...draft, consent: false })); }
+    try { sessionStorage.setItem(onboardingDraftKey(accountId), JSON.stringify({ ...draft, consent: false })); }
     catch { setDraftNotice("This browser cannot keep an unfinished draft after you leave. Keep this page open until saving succeeds."); }
-  }, [draft, loaded, ready, account.homeAccountId]);
+  }, [draft, loaded, ready, accountId]);
   useEffect(() => {
     if (!ready && !loading) {
       heading.current?.focus({ preventScroll: true });
@@ -143,10 +145,10 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
   }, [draft.step, ready, loading]);
   function patchAssessment(change: Partial<SkunkieLearnerAssessment>) { setDraft(value => ({ ...value, assessment: { ...value.assessment, ...change } })); }
   function patchConfiguration(change: Partial<JourneyWorkspaceConfiguration>) { setDraft(value => ({ ...value, journey: { ...value.journey, workspaceConfiguration: { ...value.journey.workspaceConfiguration, ...change } } })); }
-  function edit() { setDraft(readDraft(account.homeAccountId, profile)); setEditing(true); setError(""); }
+  function edit() { setDraft(readDraft(accountId, profile)); setEditing(true); setError(""); }
   function showAvatar() {
     const next = { ...ui, showAvatar: !ui.showAvatar }; setUi(next);
-    if (!saveSkunkiePreferences(account.homeAccountId, next)) setDraftNotice("Avatar choice applies to this session; browser storage is unavailable.");
+    if (!saveSkunkiePreferences(accountId, next)) setDraftNotice("Avatar choice applies to this session; browser storage is unavailable.");
   }
   async function save() {
     if (!loaded || busy || !draft.consent || !draft.assessment.preferredApproaches.length || draft.journey.checkAnswers.length !== journeyQuestions.length) return;
@@ -162,7 +164,7 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
       if (current !== generation.current) return;
       if (!confirmsLearnerSubmission(saved, submitted, account)) throw new Error("The service has not confirmed this account’s submitted learning setup. Keep these answers and retry.");
       setProfile(saved); setEditing(false);
-      try { sessionStorage.removeItem(onboardingDraftKey(account.homeAccountId)); } catch { /* A confirmed server save remains authoritative. */ }
+      try { sessionStorage.removeItem(onboardingDraftKey(accountId)); } catch { /* A confirmed server save remains authoritative. */ }
     } catch (e) {
       if (current === generation.current) setError(`${learningErrorMessage(e, "assessment")} Your answers are still here. The learner workspace will open after a confirmed save.`);
     } finally { window.clearTimeout(timeout); if (current === generation.current) { setBusy(false); saveRequest.current = null; } }
@@ -178,7 +180,7 @@ function AccountOnboarding({ account, children }: { account: AccountInfo; childr
       if (current !== generation.current) return;
       setProfile(null); setDraft(initialDraft(null)); setEditing(false);
       setDraftNotice("Your saved learner setup was deleted. You can create a new plan when ready.");
-      try { sessionStorage.removeItem(onboardingDraftKey(account.homeAccountId)); }
+      try { sessionStorage.removeItem(onboardingDraftKey(accountId)); }
       catch { setDraftNotice("Your saved account setup was deleted. This browser could not clear its draft; close this tab to discard it."); }
     } catch (e) {
       if (current === generation.current) setError(`${learningErrorMessage(e, "assessment")} Deletion could not be confirmed. Your current answers are still here; retry when the service is available.`);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMsal } from "@azure/msal-react";
+import { portalAccountKey, selectedPortalAccount } from "../jobs/account";
 import { SKUNKIE_AVATAR_SRC } from "../skunkie-assets";
 import { portalApi } from "../api";
 import { routeLearningGoal } from "./orchestrator";
@@ -9,7 +10,8 @@ import "./learning-workspace.css";
 type Props = { onAssess: () => void; onCourses: () => void };
 export function SkunkieOrchestrationPanel({ onAssess, onCourses }: Props) {
   const { instance, accounts } = useMsal();
-  const account = accounts[0];
+  const account = selectedPortalAccount(accounts, instance);
+  const accountId = portalAccountKey(account);
   const [context, setContext] = useState<SkunkieContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -39,7 +41,7 @@ export function SkunkieOrchestrationPanel({ onAssess, onCourses }: Props) {
     }).catch(e => { if (active) setError(e instanceof Error ? e.message : "Your learning space could not be loaded."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [account?.homeAccountId, instance, reload]);
+  }, [accountId, instance, reload]);
   async function assess() {
     if (!account) return;
     setBusy(true); setError("");

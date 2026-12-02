@@ -1,5 +1,5 @@
 import { NotificationBell } from "./NotificationBell";
-import { isJobsPage, selectedPortalAccount } from "./jobs/account";
+import { isJobsPage, selectedPortalAccount, portalAccountKey } from "./jobs/account";
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ContactInbox } from "./ContactInbox";
 import { useMsal } from "@azure/msal-react";
@@ -136,28 +136,34 @@ function formatRole(profile: UserProfile | null, selectedRole: PortalRole) {
 export function App({ startupNotice = "" }: { startupNotice?: string }) {
   const { accounts, instance } = useMsal();
   const account = selectedPortalAccount(accounts, instance);
-  return <><AccountPreferences accountId={account?.homeAccountId ?? null} /><PortalContent key={account?.homeAccountId ?? "signed-out"} startupNotice={startupNotice} /></>;
+  const accountKey = portalAccountKey(account);
+  return <><AccountPreferences accountId={accountKey ?? null} /><PortalContent key={accountKey ?? "signed-out"} startupNotice={startupNotice} /></>;
 }
 
 function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
   const { instance, accounts } = useMsal();
   const account = selectedPortalAccount(accounts, instance);
+  const accountKey = portalAccountKey(account);
   const profile = useMemo(() => getProfile(account), [account]);
   const requestedAccountPage = new URLSearchParams(window.location.search).get("account");
   const accountPage = requestedAccountPage === "profile" || requestedAccountPage === "settings" ? requestedAccountPage : null;
   const jobsPage = isJobsPage();
   const independentPage = Boolean(accountPage || jobsPage);
-  const [selectedRole, setSelectedRole] = useState<PortalRole>(() => {
-    const stored = localStorage.getItem("portalRoleOverride");
-    return stored === "Instructor" || stored === "Staff" || stored === "Student" ? stored : "Student";
+  const [roleChoice, setRoleChoice] = useState<{ role: PortalRole; accountId: string | null } | null>(() => {
+    try {
+      const role = localStorage.getItem("portalRoleOverride");
+      const accountId = localStorage.getItem("portalRoleAccount");
+      return accountId && (role === "Instructor" || role === "Staff" || role === "Student") ? { role, accountId } : null;
+    } catch { return null; }
   });
+  const selectedRole = roleChoice?.role ?? "Student";
   // A workspace choice is a UI preference, never a permission grant.
   const availableRoles: PortalRole[] = !profile ? ["Student"] : [
     ...(profile.portalRole === "Student" || profile.roles.some(role => role.toLowerCase() === "portal.student") ? ["Student" as const] : []),
     ...(profile.isAdmin || profile.roles.some(role => role.toLowerCase() === "portal.instructor") ? ["Instructor" as const] : []),
     ...(profile.isAdmin ? ["Staff" as const] : [])
   ];
-  const storedChoiceApplies = Boolean(profile && localStorage.getItem("portalRoleAccount") === account?.homeAccountId);
+  const storedChoiceApplies = Boolean(profile && roleChoice?.accountId === accountKey);
   const activeRole: PortalRole = profile
     ? (storedChoiceApplies && availableRoles.includes(selectedRole) ? selectedRole : profile.portalRole)
     : "Student";
@@ -186,9 +192,18 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
 
   function selectRole(role: PortalRole) {
     if (profile && !availableRoles.includes(role)) return;
-    localStorage.setItem("portalRoleOverride", role);
-    if (account) localStorage.setItem("portalRoleAccount", account.homeAccountId);
-    setSelectedRole(role);
+    // A blocked preference store must never prevent Microsoft sign-in. Clear
+    // the owner first so a partial write cannot apply a choice to another user.
+    try {
+      localStorage.removeItem("portalRoleAccount");
+      if (account) {
+        localStorage.setItem("portalRoleOverride", role);
+        localStorage.setItem("portalRoleAccount", portalAccountKey(account));
+      } else {
+        localStorage.removeItem("portalRoleOverride");
+      }
+    } catch { /* Keep the explicit choice in memory for this account. */ }
+    setRoleChoice({ role, accountId: accountKey ?? null });
     setShowLegacyManagement(false);
   }
 
@@ -253,7 +268,7 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
     return () => {
       cancelled = true;
     };
-  }, [account?.homeAccountId, refreshServices, independentPage]);
+  }, [accountKey, refreshServices, independentPage]);
 
   useEffect(() => {
     // Account pages load their own profile and write only on explicit Save.
@@ -289,21 +304,21 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
       );
     });
     return () => { cancelled = true; };
-  }, [account?.homeAccountId, independentPage]);
+  }, [accountKey, independentPage]);
 
   useEffect(() => {
     if (!auth || independentPage || activeRole !== "Student") return;
     void run(async () => {
       setRegistrations(await portalApi.myClasses(auth));
     });
-  }, [account?.homeAccountId, activeRole, independentPage]);
+  }, [accountKey, activeRole, independentPage]);
 
   useEffect(() => {
     if (!auth || independentPage || activeRole !== "Instructor") return;
     void run(async () => {
       setApplications(await portalApi.myApplications(auth));
     });
-  }, [account?.homeAccountId, activeRole, independentPage]);
+  }, [accountKey, activeRole, independentPage]);
 
   useEffect(() => {
     if (!auth || independentPage || !profile?.isAdmin) return;
@@ -312,7 +327,7 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
       setAdminApplications(nextApplications);
       setAdminProfiles(nextProfiles);
     });
-  }, [account?.homeAccountId, profile?.isAdmin, independentPage]);
+  }, [accountKey, profile?.isAdmin, independentPage]);
 
   async function registerForClass(classId: string) {
     if (!auth) {
@@ -463,7 +478,7 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
         window.dispatchEvent(new Event("skunkworksacademy:account-change"));
       }
     };
-  }, [activeRole, profile?.name, account?.homeAccountId, instance, availableRoles.join(",")]);
+  }, [activeRole, profile?.name, accountKey, instance, availableRoles.join(",")]);
 
   if (!profile) {
     return <PortalLanding jobs={jobsPage} startupNotice={startupNotice} onSignIn={() => jobsPage ? instance.loginRedirect({ ...loginRequest, redirectStartPage: window.location.origin + "/?workspace=jobs" }) : signIn("Student")} />;
@@ -471,7 +486,7 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
 
   if (jobsPage && auth) return <Suspense fallback={<main id="main" role="status">Opening your career workspace…</main>}><JobsWorkspace auth={auth} onSignOut={() => void signOut()} /></Suspense>;
 
-  const notifications = auth ? <NotificationBell key={account?.homeAccountId} auth={auth} isStaff={Boolean(profile.isAdmin)} loadEvents={Boolean(availableRoles.includes("Student") && (accountPage || activeRole !== "Student"))} classes={classes} registrations={registrations} /> : null;
+  const notifications = auth ? <NotificationBell key={accountKey} auth={auth} isStaff={Boolean(profile.isAdmin)} loadEvents={Boolean(availableRoles.includes("Student") && (accountPage || activeRole !== "Student"))} classes={classes} registrations={registrations} /> : null;
   if (accountPage && auth) return <PortalAccountLayout>{notifications}<AccountPages page={accountPage} auth={auth} profile={profile} activeRole={activeRole} /></PortalAccountLayout>;
   if (new URLSearchParams(window.location.search).get("inbox") === "contact" && auth) return <PortalAccountLayout>{notifications}<ContactInbox auth={auth} isStaff={Boolean(profile.isAdmin)} /></PortalAccountLayout>;
 

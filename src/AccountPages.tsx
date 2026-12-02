@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { AccountInfo, IPublicClientApplication } from "@azure/msal-browser";
+import { portalAccountKey } from "./jobs/account";
 import { portalApi } from "./api";
 import { AccountProfileController } from "./account-profile";
 import { accountPreferencesEvent, browserStorage, readAccountPreferences, saveAccountPreferences, validateAccountPreferences, type AccountUiPreferences } from "./account-preferences";
@@ -39,6 +40,7 @@ export function AccountPreferences({ accountId }: { accountId: string | null }) 
 }
 
 export function AccountPages(props: AccountPagesProps) {
+  const accountId = portalAccountKey(props.auth.account);
   return <main className="account-page" id="main">
     <a className="account-back" href="/">← Back to workspace</a>
     <header className="account-heading"><p>YOUR ACADEMY ACCOUNT</p><h1>{props.page === "profile" ? "Profile" : "Settings"}</h1><p>{props.profile.username}</p></header>
@@ -46,15 +48,16 @@ export function AccountPages(props: AccountPagesProps) {
       <a href="/?account=profile" aria-current={props.page === "profile" ? "page" : undefined}>Profile</a>
       <a href="/?account=settings" aria-current={props.page === "settings" ? "page" : undefined}>Settings</a>
     </nav>
-    {props.page === "profile" ? <ProfileForm key={props.auth.account.homeAccountId} {...props} /> : <SettingsForm key={props.auth.account.homeAccountId} accountId={props.auth.account.homeAccountId} />}
+    {props.page === "profile" ? <ProfileForm key={accountId} {...props} /> : <SettingsForm key={accountId} accountId={accountId} />}
   </main>;
 }
 
 function ProfileForm({ auth, profile, activeRole }: AccountPagesProps) {
-  const controller = useMemo(() => new AccountProfileController(auth.account.homeAccountId, profile.name, activeRole, {
+  const accountId = portalAccountKey(auth.account);
+  const controller = useMemo(() => new AccountProfileController(accountId, profile.name, activeRole, {
     load: () => portalApi.myProfile(auth),
     save: input => portalApi.updateProfile(input, auth)
-  }, browserStorage("sessionStorage")), [auth.account.homeAccountId, auth.instance]);
+  }, browserStorage("sessionStorage")), [accountId, auth.instance]);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   useEffect(() => { controller.start(); return () => controller.dispose(); }, [controller]);
   return <section className="account-panel" aria-labelledby="profile-details-title">
