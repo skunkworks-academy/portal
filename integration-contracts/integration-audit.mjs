@@ -3,9 +3,9 @@
 // write permissions and transaction/outbox coupling require separate acceptance.
 export function createIntegrationAuditWriter(store) {
   const collection = 'integration-audit-v1';
-  const organization = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value) && !/[\r\n]/.test(value);
+  const organization = value => typeof value === 'string' && value.length >= 1 && value.length <= 100 && !/[^A-Za-z0-9_-]/.test(value);
   const uuid = value => typeof value === 'string' && value.length === 36 && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
-  const actor = value => typeof value === 'string' && value.length === 64 && /^[0-9a-f]+$/.test(value);
+  const actor = value => typeof value === 'string' && value.length === 64 && !/[^0-9a-f]/.test(value);
   const fields = ['eventId', 'actorRef', 'connectionId', 'kind', 'version', 'occurredAt'];
   const exact = (value, keys) => value !== null && typeof value === 'object' &&
     Object.getPrototypeOf(value) === Object.prototype &&
