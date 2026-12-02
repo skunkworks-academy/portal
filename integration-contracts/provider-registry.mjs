@@ -1,7 +1,8 @@
 export const providers = Object.freeze(['cisco-netacad','skillable','comptia','ibm','microsoft-training','linux-foundation','moodle','canvas','linkedin','linkedin-learning','microsoft-learn','custom-rest']);
 export const capabilities = Object.freeze(['catalog','schedule','enrol','labs','progress','assessment','cancel','profile','credentials']);
+export const isCanonicalTenantId = value => typeof value === 'string' && value.length >= 1 && value.length <= 100 && !/[^A-Za-z0-9_-]/.test(value);
 export function evaluateOperation({tenantId, role, subscriptionActive, connection, capability}) {
-  if (typeof tenantId !== 'string' || tenantId.length < 1 || tenantId.length > 100 || /[^A-Za-z0-9_-]/.test(tenantId) || !['Portal.Admin','Integration.Operator'].includes(role)) return 'denied';
+  if (!isCanonicalTenantId(tenantId) || !['Portal.Admin','Integration.Operator'].includes(role)) return 'denied';
   if (subscriptionActive !== true) return 'denied';
   if (!connection || connection.tenantId !== tenantId || connection.enabled !== true || !providers.includes(connection.provider)) return 'denied';
   if (!capabilities.includes(capability)) return 'denied';

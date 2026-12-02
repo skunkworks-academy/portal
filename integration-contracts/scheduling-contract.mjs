@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { evaluateOperation } from './provider-registry.mjs';
+import { evaluateOperation, isCanonicalTenantId } from './provider-registry.mjs';
 
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value);
 const states = new Set(['draft', 'approval_required', 'queued', 'submitted', 'reconciliation_required', 'confirmed', 'manual_required', 'failed', 'cancelled']);
@@ -8,7 +8,7 @@ const result = (request, reason) => ({ accepted: false, request, reason });
 // Server-generated identifiers only. This is a provider-facing idempotency token,
 // not a credential; durable uniqueness and provider support must be enforced separately.
 export function schedulingKey(tenantId, connectionId, requestId) {
-  if (![tenantId, connectionId, requestId].every(identifier)) throw new TypeError('Invalid scheduling identity');
+  if (!isCanonicalTenantId(tenantId) || ![connectionId, requestId].every(identifier)) throw new TypeError('Invalid scheduling identity');
   return createHash('sha256').update(JSON.stringify([tenantId, connectionId, requestId])).digest('hex');
 }
 
@@ -18,7 +18,7 @@ export function schedulingKey(tenantId, connectionId, requestId) {
 // No provider call, approval, or enrolment is performed by this module.
 export function advanceSchedule(request, context, event) {
   if (!request || !context || !event ||
-      ![request.tenantId, request.connectionId, request.id].every(identifier) ||
+      !isCanonicalTenantId(request.tenantId) || ![request.connectionId, request.id].every(identifier) ||
       !states.has(request.status) || !Number.isSafeInteger(request.version) ||
       request.version < 0 || request.version >= Number.MAX_SAFE_INTEGER ||
       request.tenantId !== context.tenantId || request.connectionId !== context.connection?.id ||
