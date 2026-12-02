@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMsal } from "@azure/msal-react";
+import { portalAccountKey, selectedPortalAccount } from "../jobs/account";
 import { portalApi } from "../api";
 import { learningErrorMessage } from "../learning-errors";
 import type { SkunkieLearnerAssessment, SkunkieLearnerProfile } from "./model";
@@ -15,7 +16,8 @@ const approaches = [
 
 export function LearnerAssessmentWorkspace() {
   const { instance, accounts } = useMsal();
-  const account = accounts[0];
+  const account = selectedPortalAccount(accounts, instance);
+  const accountId = portalAccountKey(account);
   const auth = account ? { instance, account } : undefined;
   const [saved, setSaved] = useState<SkunkieLearnerProfile | null>(null);
   const [form, setForm] = useState({
@@ -49,7 +51,7 @@ export function LearnerAssessmentWorkspace() {
     }).catch(error => { if (!cancelled) setMessage(`${learningErrorMessage(error, "assessment")} Your answers have not been loaded.`); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [account?.homeAccountId, instance]);
+  }, [accountId, instance]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,7 +143,8 @@ export function LearnerAssessmentWorkspace() {
 
 export function IndividualRoadmapWorkspace() {
   const { instance, accounts } = useMsal();
-  const account = accounts[0];
+  const account = selectedPortalAccount(accounts, instance);
+  const accountId = portalAccountKey(account);
   const [roadmap, setRoadmap] = useState<IdRRoadmap | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -153,7 +156,7 @@ export function IndividualRoadmapWorkspace() {
       .catch(error => { if (!cancelled) setError(learningErrorMessage(error, "idr")); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [account?.homeAccountId, instance]);
+  }, [accountId, instance]);
   return <section className="student-view" aria-label="Individual development roadmap">
     <div className="student-section-heading"><div><p className="student-kicker">Individual development roadmap</p>
       <h2>My career and development plan</h2>

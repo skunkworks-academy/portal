@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import { portalAccountKey } from "../src/jobs/account";
 import { skunkworksTenantId } from "../src/authConfig";
 
 const auth = vi.hoisted(() => ({ accounts: [] as any[], instance: {} }));
@@ -15,7 +16,7 @@ afterEach(() => vi.unstubAllGlobals());
 function render(roles: string[], storedRole = "Student") {
   auth.accounts = [{ homeAccountId: "account-a", localAccountId: "a", name: "Synthetic", username: "a@example.invalid", tenantId: skunkworksTenantId, idTokenClaims: { tid: skunkworksTenantId, oid: "a", roles } }];
   vi.stubGlobal("window", { location: { search: "", href: "https://portal.skunkworksacademy.com/" } });
-  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "portalRoleAccount" ? "account-a" : key === "portalRoleOverride" ? storedRole : null });
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "portalRoleAccount" ? portalAccountKey(auth.accounts[0]) : key === "portalRoleOverride" ? storedRole : null });
   return renderToStaticMarkup(<App />);
 }
 describe("workspace choices from assigned claims", () => {

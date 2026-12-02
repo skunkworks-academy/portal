@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { PublicClientApplication } from "@azure/msal-browser";
 import { MsalProvider } from "@azure/msal-react";
 import { App } from "./App";
+import { selectedPortalAccount } from "./jobs/account";
 import { SkunkieCompanion } from "./SkunkieCompanion";
 import { msalConfig } from "./authConfig";
 import { clearAuthResponseFromAddressBar } from "./auth-response-cleanup";
@@ -58,7 +59,8 @@ async function bootstrapPortal() {
   } finally {
     clearAuthResponseFromAddressBar();
   }
-  const activeAccount = redirectResult?.account ?? msalInstance.getActiveAccount() ?? msalInstance.getAllAccounts()[0];
+  if (redirectResult?.account) msalInstance.setActiveAccount(redirectResult.account);
+  const activeAccount = selectedPortalAccount(msalInstance.getAllAccounts(), msalInstance);
   if (activeAccount) {
     msalInstance.setActiveAccount(activeAccount);
     const menu = document.createElement("script");
