@@ -27,14 +27,14 @@ function registerTests(test, assert, createIntegrationAuditWriter) {
   });
   test('operator, inactive scope and invalid partition denied before I/O', async () => {
     const f=fixture();
-    for (const s of [{...scope(),role:'Integration.Operator'},{...scope(),subscriptionActive:false},{...scope(),tenantId:'org:b'},{...scope(),tenantId:'org-a\n'},null]) {
+    for (const s of [{...scope(),role:'Integration.Operator'},{...scope(),subscriptionActive:false},{...scope(),tenantId:'org:b'},{...scope(),tenantId:'org-a\n'},{...scope(),tenantId:'org-a\u2028'},null]) {
       await assert.rejects(f.writer.append(s,event()),/Invalid integration audit event/);
     }
     assert.equal(f.calls.length,0);
   });
   test('invalid shapes, free-text payloads and invalid versions fail before I/O', async () => {
     const f=fixture();
-    for (const e of [{...event(),token:'synthetic-secret'},{...event(),tenantId:'org-b'},{...event(),actorRef:'name@example.test'},{...event(),version:1},{...event(),kind:'connection.disabled'},{...event(),occurredAt:NaN},{...event(),eventId:'bad'},{...event(),connectionId:'bad'},Object.create(event()),Object.defineProperty(event(),'actorRef',{get(){return 'a'.repeat(64)}})]) {
+    for (const e of [{...event(),token:'synthetic-secret'},{...event(),tenantId:'org-b'},{...event(),actorRef:'name@example.test'},{...event(),actorRef:'a'.repeat(63)+'\n'},{...event(),version:1},{...event(),kind:'connection.disabled'},{...event(),occurredAt:NaN},{...event(),eventId:'bad'},{...event(),connectionId:'bad'},Object.create(event()),Object.defineProperty(event(),'actorRef',{get(){return 'a'.repeat(64)}})]) {
       await assert.rejects(f.writer.append(scope(),e),/Invalid integration audit event/);
     }
     assert.equal(f.calls.length,0);
