@@ -24,3 +24,25 @@ test('malformed capability attestation cannot grant access',()=>{
   }
   assert.equal(evaluateOperation({...base,connection:{...connection,verifiedCapabilities:[]}}),'manual_required');
 });
+test('sparse and duplicate attestations cannot grant dispatch',()=>{
+  for(const value of [['catalog',,], ['catalog','catalog'], Array(2)]) {
+    assert.equal(evaluateOperation({...base,connection:{...connection,verifiedCapabilities:value}}),'denied');
+  }
+});
+test('attestation methods and getters cannot manufacture eligibility',()=>{
+  const forged=Object.assign(['schedule'],{includes:()=>true});
+  const accessor=['catalog'];
+  Object.defineProperty(accessor,'0',{get:()=>{throw Error('must not invoke');}});
+  for(const value of [forged,accessor]) {
+    assert.equal(evaluateOperation({...base,connection:{...connection,verifiedCapabilities:value}}),'denied');
+  }
+});
+test('noncanonical tenant identifiers deny even if connection matches',()=>{
+  for(const tenantId of [1,'a:b','../a','a\n','x'.repeat(101)]) {
+    assert.equal(evaluateOperation({...base,tenantId,connection:{...connection,tenantId}}),'denied');
+  }
+});
+test('valid multiple capabilities and absent attestations retain existing semantics',()=>{
+  assert.equal(evaluateOperation({...base,connection:{...connection,verifiedCapabilities:['schedule','catalog']}}),'eligible_for_dispatch');
+  assert.equal(evaluateOperation({...base,connection:{...connection,verifiedCapabilities:undefined}}),'manual_required');
+});

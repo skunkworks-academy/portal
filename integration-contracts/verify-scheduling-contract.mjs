@@ -61,6 +61,21 @@ test('idempotency keys deterministic, scoped and unambiguous', () => {
   assert.match(schedulingKey('a', 'c1', 'r1'), /^[0-9a-f]{64}$/);
   assert.equal(schedulingKey('a', 'c1', 'r1'), schedulingKey('a', 'c1', 'r1'));
   for (const args of [['b','c1','r1'], ['a','c2','r1'], ['a','c1','r2']]) assert.notEqual(schedulingKey(...args), schedulingKey('a','c1','r1'));
-  assert.notEqual(schedulingKey('a:b','c','r'), schedulingKey('a','b:c','r'));
+  assert.notEqual(schedulingKey('a','b:c','r'), schedulingKey('a','b','c:r'));
   assert.throws(() => schedulingKey('','c1','r1'), TypeError);
+});
+
+test('scheduling and eligibility share canonical tenant boundaries', () => {
+  for (const tenantId of [1, '', 'a.b', 'a:b', 'a\n', 'x'.repeat(101)]) {
+    const r = { ...request, tenantId };
+    const ctx = { ...context, tenantId, connection: { ...context.connection, tenantId } };
+    assert.deepEqual(step(r, 'request_approval', ctx), { accepted: false, request: r, reason: 'invalid_scope_or_version' });
+    assert.throws(() => schedulingKey(tenantId, 'c1', 'r1'), TypeError);
+  }
+  for (const tenantId of ['a', 'A_0-z', 'x'.repeat(100)]) {
+    const r = { ...request, tenantId };
+    const ctx = { ...context, tenantId, connection: { ...context.connection, tenantId } };
+    const sent = transition(transition(transition(r, 'request_approval', 'approval_required', ctx), 'approve', 'queued', ctx), 'begin_dispatch', 'submitted', ctx);
+    assert.equal(sent.idempotencyKey, schedulingKey(tenantId, 'c1', 'r1'));
+  }
 });
