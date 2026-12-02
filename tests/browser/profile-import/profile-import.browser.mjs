@@ -23,6 +23,8 @@ const test = base.extend({
 });
 
 const fileInput = page => page.getByLabel("Choose proposal file", { exact: true });
+// Match Chromium's computed accessible name; nested textarea text also appears in label.textContent.
+const bioField = page => page.getByRole("textbox", { name: "Bio", exact: true });
 const importer = page => page.getByRole("region", { name: "Review a profile proposal", exact: true });
 const preview = page => page.locator(".account-import-preview");
 const proposal = profile => ({ schemaVersion: "1.0.0", kind: "academy_basic_profile_proposal", status: "unverified_draft", profile });
@@ -71,7 +73,7 @@ test("@layout preview, keyboard Apply and explicit Save preserve existing and om
   await expect(importer(page)).toContainText("Selected Microsoft account: learner@example.test");
   await expect(importer(page)).toContainText("Unverified draft · pending your review");
   await expect(page.getByLabel("Display name", { exact: true })).toHaveValue("Existing learner A");
-  await expect(page.getByLabel("Bio", { exact: true })).toHaveValue("Existing biography A");
+  await expect(bioField(page)).toHaveValue("Existing biography A");
   expect(await saveCount(page)).toBe(0);
   await assertLayout(page, info);
   await screenshot(page, info, "unverified-preview");
@@ -85,7 +87,7 @@ test("@layout preview, keyboard Apply and explicit Save preserve existing and om
   await expect(page.getByLabel("Display name", { exact: true })).toHaveValue("Proposed learner");
   await expect(page.getByLabel("Phone", { exact: true })).toHaveValue("Manually edited phone");
   await expect(page.getByLabel("Location", { exact: true })).toHaveValue("Manually edited location");
-  await expect(page.getByLabel("Bio", { exact: true })).toHaveValue("A synthetic proposal for participant review.");
+  await expect(bioField(page)).toHaveValue("A synthetic proposal for participant review.");
   expect(await saveCount(page)).toBe(0);
   await expect(page.getByText("Only Save profile sends these details to your Academy account.", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Unsaved draft retained for this account/)).toBeVisible();
@@ -115,7 +117,7 @@ test("@layout hostile and long text remain inert; keyboard Discard and invalid r
   await page.keyboard.press("Enter");
   await expect(fileInput(page)).toBeFocused();
   await expect(preview(page)).toHaveCount(0);
-  await expect(page.getByLabel("Bio", { exact: true })).toHaveValue("Existing biography A");
+  await expect(bioField(page)).toHaveValue("Existing biography A");
   expect(await saveCount(page)).toBe(0);
 
   await choose(page, { bio: "A valid preview to replace" });
@@ -144,7 +146,7 @@ for (const transition of ["Use tenant B", "Replace account client"]) {
       await expect(preview(page)).toHaveCount(0);
       await expect(importer(page).getByRole("alert")).toHaveCount(0);
       await expect(importer(page).getByText("Reading proposal…", { exact: true })).toHaveCount(0);
-      await expect(page.getByLabel("Bio", { exact: true })).toHaveValue(transition === "Use tenant B" ? "Existing biography B" : "Existing biography A");
+      await expect(bioField(page)).toHaveValue(transition === "Use tenant B" ? "Existing biography B" : "Existing biography A");
       const service = await page.evaluate(() => window.__profileAcceptance.snapshot());
       expect(service.calls.filter(call => call.action === "load")).toHaveLength(2);
       expect(service.keys.A).not.toBe(service.keys.B);
@@ -160,7 +162,7 @@ test("blocked tab storage keeps Apply as an unsaved page edit until explicit Sav
   await choose(page, { bio: "Synthetic proposal with blocked draft storage" });
   await expect(preview(page)).toBeVisible();
   await page.getByRole("button", { name: "Apply to form", exact: true }).click();
-  await expect(page.getByLabel("Bio", { exact: true })).toHaveValue("Synthetic proposal with blocked draft storage");
+  await expect(bioField(page)).toHaveValue("Synthetic proposal with blocked draft storage");
   await expect(page.getByText(/Browser draft storage is unavailable/)).toBeVisible();
   expect(await saveCount(page)).toBe(0);
   await screenshot(page, info, "blocked-storage-unsaved-draft");
