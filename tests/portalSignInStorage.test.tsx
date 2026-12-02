@@ -36,7 +36,7 @@ beforeEach(() => {
   history.replaceState({}, "", "/");
   localStorage.clear();
   auth.accounts = [];
-  auth.instance.getActiveAccount.mockReset().mockReturnValue(null);
+  auth.instance.getActiveAccount.mockReset().mockImplementation(() => auth.accounts[0] ?? null);
   auth.instance.loginRedirect.mockReset().mockResolvedValue(undefined);
   auth.instance.logoutRedirect.mockReset().mockResolvedValue(undefined);
   for (const method of Object.values(api)) method.mockReset().mockResolvedValue([]);

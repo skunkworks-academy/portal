@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import { portalAccountKey } from "../src/jobs/account";
 import { skunkworksTenantId } from "../src/authConfig";
 
-const auth = vi.hoisted(() => ({ accounts: [] as any[], instance: {} }));
+const auth = vi.hoisted(() => ({ accounts: [] as any[], instance: { getActiveAccount: vi.fn() } }));
 vi.mock("@azure/msal-react", () => ({ useMsal: () => auth }));
 vi.mock("../src/AccountPages", () => ({ AccountPreferences: () => null, AccountPages: () => null }));
 // These fixtures isolate role selection; the saved-setup gate has its own DOM tests.
@@ -15,6 +15,7 @@ vi.mock("../src/academy-workspace", () => ({ AcademyWorkspace: ({ role }: { role
 afterEach(() => vi.unstubAllGlobals());
 function render(roles: string[], storedRole = "Student") {
   auth.accounts = [{ homeAccountId: "account-a", localAccountId: "a", name: "Synthetic", username: "a@example.invalid", tenantId: skunkworksTenantId, idTokenClaims: { tid: skunkworksTenantId, oid: "a", roles } }];
+  auth.instance.getActiveAccount.mockReturnValue(auth.accounts[0]);
   vi.stubGlobal("window", { location: { search: "", href: "https://portal.skunkworksacademy.com/" } });
   vi.stubGlobal("localStorage", { getItem: (key: string) => key === "portalRoleAccount" ? portalAccountKey(auth.accounts[0]) : key === "portalRoleOverride" ? storedRole : null });
   return renderToStaticMarkup(<App />);

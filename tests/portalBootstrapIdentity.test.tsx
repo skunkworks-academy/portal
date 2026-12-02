@@ -80,11 +80,19 @@ describe("Portal bootstrap preserves Microsoft account selection", () => {
     expect(navigation()).toBeNull();
   });
 
-  it("keeps an unambiguous existing account usable", async () => {
-    runtime.accounts = [a];
+  it("keeps an explicitly active single account usable", async () => {
+    runtime.accounts = [a]; runtime.active = a;
     await bootstrap();
     expect(runtime.setActiveAccount).toHaveBeenCalledExactlyOnceWith(a);
     expect(navigation()).not.toBeNull();
+  });
+
+  it("does not replace a removed active account with the one remaining cached account", async () => {
+    // MSAL returns null when its former active account is no longer cached.
+    runtime.accounts = [a]; runtime.active = null;
+    await bootstrap();
+    expect(runtime.setActiveAccount).not.toHaveBeenCalled();
+    expect(navigation()).toBeNull();
   });
 
   it("does not substitute a cached account while the redirect account is unavailable", async () => {

@@ -20,7 +20,8 @@ export function selectedPortalAccount(accounts: AccountInfo[], instance: IPublic
     const activeKey = portalAccountKey(active);
     return accounts.find(account => portalAccountKey(account) === activeKey);
   }
-  // A single cached account is unambiguous. Multiple accounts require an
-  // explicit Microsoft selection; array order is not an identity decision.
-  return accounts.length === 1 ? accounts[0] : undefined;
+  // MSAL also returns null after the active account is removed. A different
+  // cached account is not a replacement selection, even when only one remains.
+  // Bootstrap sets the active account from a successful Microsoft redirect.
+  return undefined;
 }

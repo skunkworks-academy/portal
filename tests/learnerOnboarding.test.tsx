@@ -24,7 +24,7 @@ beforeEach(() => {
   Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }) });
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
   auth.accounts = [{ homeAccountId: "a", localAccountId: "a" }]; api.mySkunkieAssessment.mockReset().mockResolvedValue(null); api.saveSkunkieAssessment.mockReset(); sessionStorage.clear(); localStorage.clear();
-  auth.instance.getActiveAccount.mockReset().mockReturnValue(null);
+  auth.instance.getActiveAccount.mockReset().mockReturnValue(auth.accounts[0]);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
@@ -75,7 +75,7 @@ describe("durable first-run learner setup", () => {
   it("does not let a late account-A result open the account-B workspace", async () => {
     let resolveA!: (profile: SkunkieLearnerProfile) => void;
     api.mySkunkieAssessment.mockImplementationOnce(() => new Promise(resolve => { resolveA = resolve; })).mockResolvedValueOnce(null);
-    await render(); auth.accounts = [{ homeAccountId: "b", localAccountId: "b" }]; await render(); await act(async () => resolveA(saved));
+    await render(); auth.accounts = [{ homeAccountId: "b", localAccountId: "b" }]; auth.instance.getActiveAccount.mockReturnValue(auth.accounts[0]); await render(); await act(async () => resolveA(saved));
     expect(host.querySelector('[data-testid="workspace"]')).toBeNull(); expect(host.textContent).toContain("What would you like");
   });
   it("loads and saves the selected Microsoft account when another account is first in cache", async () => {
@@ -165,7 +165,7 @@ describe("cross-tenant learner onboarding confirmation", () => {
     expect(learnerSubjectForAccount({ ...account, localAccountId: "bad", idTokenClaims: { tid: tenantId } } as AccountInfo)).toBe("");
   });
   it("opens the Africa workspace after the signed-in tenant-qualified server save", async () => {
-    auth.accounts = [account];
+    auth.accounts = [account]; auth.instance.getActiveAccount.mockReturnValue(account);
     sessionStorage.setItem(onboardingDraftKey(portalAccountKey(account)), JSON.stringify({ step: 3, assessment, journey, consent: false }));
     api.saveSkunkieAssessment.mockImplementationOnce(async (input: SkunkieLearnerAssessment) => ({ ...saved, learnerSubject: subject, assessment: input }));
     await render();

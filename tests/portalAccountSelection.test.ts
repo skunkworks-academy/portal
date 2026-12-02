@@ -40,9 +40,20 @@ describe("Portal Microsoft account selection", () => {
     expect(portalAccountKey(undefined)).toBeUndefined();
   });
 
-  it("accepts an unambiguous cached account but requires selection for multiple accounts", () => {
-    expect(selectedPortalAccount([accountA], instance(null))).toBe(accountA);
+  it("requires an explicit active identity even when only one cached account remains", () => {
+    expect(selectedPortalAccount([accountA], instance(accountA))).toBe(accountA);
+    expect(selectedPortalAccount([accountA], instance(null))).toBeUndefined();
     expect(selectedPortalAccount([accountA, accountB], instance(null))).toBeUndefined();
     expect(selectedPortalAccount([], instance(null))).toBeUndefined();
+  });
+
+  it("does not select cached A when MSAL returns null after active B was removed", () => {
+    let active: AccountInfo | null = accountB;
+    const msal = { getActiveAccount: () => active } as IPublicClientApplication;
+    expect(selectedPortalAccount([accountA, accountB], msal)).toBe(accountB);
+    // Real MSAL resolves its active filter against the cache and returns null
+    // when the selected account no longer exists, rather than returning stale B.
+    active = null;
+    expect(selectedPortalAccount([accountA], msal)).toBeUndefined();
   });
 });
