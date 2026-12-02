@@ -152,7 +152,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   ].join("\n");
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   if (report.result !== "table-metadata-present-runtime-identity-unverified") {
-    console.log("::warning::Dataverse preflight requires investigation or authorized configuration. Issue skunkworks-academy/jobs#16 remains open.");
+    console.log("::error::Dataverse preflight requires investigation or authorized configuration. Issue skunkworks-academy/jobs#16 remains open.");
+    process.exitCode = 1;
   }
-  if (!report.azureContextVerified) process.exitCode = 1;
 }
+
