@@ -91,6 +91,24 @@ export function registerBasicProfileProposalTests(test, api, AccountProfileContr
     assert.throws(() => proposal({ displayName: "😀".repeat(101) }), /character import limit/);
   });
 
+  test("rejects internal CR and LF in single-line name and location proposals", () => {
+    for (const [field, label] of [["displayName", "Display name"], ["location", "Location"]]) {
+      for (const lineBreak of ["\r", "\n", "\r\n", "\n\r"]) {
+        assert.throws(() => proposal({ [field]: `Alex${lineBreak}Example` }), { message: `${label} must be a single line.` });
+      }
+      assert.equal(proposal({ [field]: " \r\nAlex Example\r\n " }).profile[field], "Alex Example");
+    }
+  });
+
+  test("preserves internal CR and LF in multiline biography proposals", () => {
+    for (const lineBreak of ["\r", "\n", "\r\n", "\n\r"]) {
+      const bio = `First paragraph.${lineBreak}Second paragraph.`;
+      const parsed = proposal({ bio });
+      assert.equal(parsed.profile.bio, bio);
+      assert.equal(previewBasicProfileProposal(parsed, original())[0].proposed, bio);
+    }
+  });
+
   test("bounds UTF-8 text independently of the reported file size", async () => {
     const text = JSON.stringify(envelope()) + " ".repeat(BASIC_PROFILE_FILE_LIMIT);
     assert.throws(() => parseBasicProfileProposal(text), /32 KiB/);

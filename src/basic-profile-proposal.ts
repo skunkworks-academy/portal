@@ -56,6 +56,7 @@ export function validateBasicProfileProposal(value: unknown): BasicProfilePropos
     const raw = value.profile[field];
     if (typeof raw !== "string" || !raw.trim()) throw new Error(`${labels[field]} must be a non-empty string. Omit fields you want to keep.`);
     const proposed = raw.trim();
+    if (field !== "bio" && /[\r\n]/.test(proposed)) throw new Error(`${labels[field]} must be a single line.`);
     if (proposed.length > BASIC_PROFILE_LIMITS[field]) throw new Error(`${labels[field]} exceeds the ${BASIC_PROFILE_LIMITS[field]} character import limit.`);
     profile[field] = proposed;
   }
