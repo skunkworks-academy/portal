@@ -67,6 +67,8 @@ async function bootstrapPortal() {
   } catch (error) {
     clearPublicReturn(returnStorage);
     destination = null;
+    // A failed account switch must never restore a previously selected identity.
+    msalInstance.setActiveAccount(null);
     console.error("Microsoft redirect sign-in could not finish");
     startupNotice = "Microsoft sign-in could not finish in this browser. Try again or open the portal directly in Safari or Chrome.";
   } finally {
