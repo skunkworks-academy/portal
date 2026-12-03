@@ -1,0 +1,89 @@
+name: Profile import browser acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/profile-import-browser.yml'
+      - 'tests/browser/profile-import/**'
+      - 'src/AccountPages.tsx'
+      - 'src/BasicProfileImport.tsx'
+      - 'src/basic-profile-proposal.ts'
+      - 'src/account-profile.ts'
+      - 'src/account-preferences.ts'
+      - 'src/account-pages.css'
+      - 'src/jobs/account.ts'
+      - 'src/styles.css'
+      - 'src/academy-brand-theme.css'
+      - 'src/types.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profile-import-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  synthetic-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/browser/profile-import/package-lock.json
+      - name: Install existing Portal dependencies
+        run: npm ci
+      - name: Install locked isolated browser dependencies
+        run: npm ci --ignore-scripts --prefix tests/browser/profile-import
+      - name: Install Chromium and system dependencies
+        run: node tests/browser/profile-import/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      - name: Build production Portal and verify fixture exclusion
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build
+          node --input-type=module <<'NODE'
+          import { readdirSync, readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          function scan(dir) {
+            for (const entry of readdirSync(dir, { withFileTypes: true })) {
+              const path = join(dir, entry.name);
+              if (entry.isDirectory()) scan(path);
+              else if (/\.(js|html|json|css)$/.test(path) && /__profileAcceptance|PORTAL_SYNTHETIC_PROFILE_ACCEPTANCE|Synthetic browser acceptance · no Microsoft sign-in/.test(readFileSync(path, 'utf8'))) throw new Error('Synthetic fixture included in production output: ' + path);
+            }
+          }
+          scan('dist');
+          NODE
+      - name: Run genuine Chromium acceptance with synthetic account services
+        run: npm test --prefix tests/browser/profile-import
+      - name: Require all 13 browser cases to execute and pass
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('artifacts/profile-import-browser/results.json', 'utf8'));
+          if (report.stats.expected !== 13 || report.stats.unexpected || report.stats.skipped || report.stats.flaky) throw new Error('Browser acceptance did not complete all 13 cases successfully');
+          NODE
+      - name: Upload synthetic screenshots and browser reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: profile-import-browser-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/profile-import-browser/results.json
+            artifacts/profile-import-browser/html
+            artifacts/profile-import-browser/test-results
+          if-no-files-found: warn
+          retention-days: 7
