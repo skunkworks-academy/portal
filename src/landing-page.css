@@ -10,6 +10,11 @@
   overflow-wrap: anywhere;
 }
 
+.academy-login .skip-link:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .academy-login-bar,
 .academy-login-stage {
   width: min(100%, calc(1180px + 2 * var(--entry-gutter)));
