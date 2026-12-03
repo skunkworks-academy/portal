@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { appendFileSync } from "node:fs";
-import { JOBS_ORIGIN, DOMAINS } from "./resolve-jobs-dataverse-tenant.mjs";
+import { JOBS_ORIGIN, DOMAINS, challengeTenant } from "./resolve-jobs-dataverse-tenant.mjs";
 
 const digital = DOMAINS["skunkworks.digital"];
 const root = JOBS_ORIGIN + "/api/data/v9.2/";
@@ -19,6 +19,14 @@ function cli(args) {
     encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 25000,
     maxBuffer: 256 * 1024
   }).trim();
+}
+function environmentChallengeTenant(header) {
+  if (typeof header !== "string" || header.length > 8192) return null;
+  const tenant = challengeTenant(header);
+  const resources = [...header.matchAll(/(?:^|[\s,])resource_id\s*=\s*(?:"([^"]+)"|([^,\s]+))/gi)];
+  if (!tenant || resources.length !== 1) return null;
+  const resource = resources[0][1] || resources[0][2];
+  return resource === JOBS_ORIGIN || resource === JOBS_ORIGIN + "/" ? tenant : null;
 }
 
 export function validContext(context, expectedTenant, expectedSubscription) {
@@ -52,7 +60,13 @@ async function read(fetcher, token, path) {
         "OData-Version": "4.0", "OData-MaxVersion": "4.0" },
       signal: AbortSignal.timeout(10000)
     });
-    if (response.status !== 200) return { status: response.status, data: null };
+    if (response.status !== 200) return {
+      status: response.status, data: null,
+      // The pinned endpoint's 401 challenge can identify a directory mismatch.
+      // Never log the header, change authority or retry with another identity.
+      challengeTenant: response.status === 401
+        ? environmentChallengeTenant(response.headers.get("www-authenticate")) : null
+    };
     const body = await response.text();
     if (body.length > 65536) return { status: 200, data: null };
     try { return { status: 200, data: JSON.parse(body) }; }
@@ -63,7 +77,8 @@ async function read(fetcher, token, path) {
 export async function preflight({ token, context, expectedTenant, expectedSubscription, fetcher = fetch }) {
   const report = { schema: "skunkworks-academy/jobs-dataverse-preflight/v1",
     azureContextVerified: validContext(context, expectedTenant, expectedSubscription),
-    tokenScopeVerified: false, whoAmIStatus: null, identityAccepted: false,
+    tokenScopeVerified: false, whoAmIStatus: null,
+    environmentTenantMatchesDeployment: null, identityAccepted: false,
     solutionStatus: null, solutionState: "not-checked", publisherStatus: null,
     publisherPrefix: null, tables: {}, result: "context-unverified" };
   if (!report.azureContextVerified) return report;
@@ -71,6 +86,13 @@ export async function preflight({ token, context, expectedTenant, expectedSubscr
   report.tokenScopeVerified = true;
   const who = await read(fetcher, token, "WhoAmI");
   report.whoAmIStatus = who.status;
+  if (who.challengeTenant) {
+    report.environmentTenantMatchesDeployment = who.challengeTenant === digital;
+    if (!report.environmentTenantMatchesDeployment) {
+      report.result = "deployment-directory-mismatch";
+      return report;
+    }
+  }
   if (who.status !== 200 || !guid(who.data?.OrganizationId) ||
       !guid(who.data?.UserId) || !guid(who.data?.BusinessUnitId)) {
     report.result = "deployment-identity-not-accepted";
@@ -144,6 +166,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     "**" + report.result + "**",
     "",
     "Azure hosting identity accepted by dedicated Dataverse: " + report.identityAccepted,
+    "Environment challenge matches the deployment directory: " +
+      (report.environmentTenantMatchesDeployment === null ? "not established" : report.environmentTenantMatchesDeployment),
     "Jobs solution: " + report.solutionState,
     "Publisher prefix: " + (report.publisherPrefix || "not verified"),
     "",
