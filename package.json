@@ -10,7 +10,7 @@
     "validate:registration-pages": "tsx scripts/validate-registration-pages.ts",
     "prebuild": "npm run validate:global-nav",
     "build": "tsc -b && vite build",
-    "build:api": "tsc -p tsconfig.api.json",
+    "build:api": "tsc -p tsconfig.api.json && node scripts/verify-integration-api-build.mjs",
     "provision:sharepoint": "tsx scripts/provision-sharepoint.ts",
     "provision:payments": "tsx scripts/provision-payment-sharepoint.ts",
     "provision:paypal": "tsx scripts/provision-paypal-subscriptions.ts",
