@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import "./landing-page.css";
+import { clearPublicReturn, publicReturnStorage } from "./public-return";
 
 type PortalLandingProps = {
   onSignIn: () => Promise<void> | void;
@@ -25,7 +26,8 @@ export function PortalLanding({ onSignIn, onRegister = onSignIn, startupNotice =
     try {
       await (mode === "register" ? onRegister() : onSignIn());
     } catch (error) {
-      console.error("Could not start Microsoft sign-in", error);
+      clearPublicReturn(publicReturnStorage());
+      console.error("Could not start Microsoft sign-in");
       setSignInError("Microsoft sign-in could not start in this browser. Try again or open the portal directly in Safari or Chrome.");
       signInInFlight.current = false;
       setRedirecting(false);
