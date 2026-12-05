@@ -49,6 +49,62 @@ test("denied deployment identity stops before solution or candidate metadata", a
   assert.equal(f.calls.length,1);
   assert.ok(!JSON.stringify(report).includes("private provider details"));
 });
+const challenge = (directory, resource = JOBS_ORIGIN + "/") =>
+  `Bearer authorization_uri=https://login.microsoftonline.com/${directory}/oauth2/authorize, resource_id=${resource}`;
+test("a different environment directory is diagnosed without switching identity or reading metadata", async () => {
+  for (const directory of [DOMAINS["skunkworks.africa"], id]) {
+    const f = mockFetch(() => new Response("private provider details", {
+      status:401, headers:{"www-authenticate":challenge(directory)}
+    }));
+    const report = await preflight({...args,token:jwt(),fetcher:f.fetcher});
+    assert.equal(report.azureContextVerified,true);
+    assert.equal(report.tokenScopeVerified,true);
+    assert.equal(report.whoAmIStatus,401);
+    assert.equal(report.environmentTenantMatchesDeployment,false);
+    assert.equal(report.identityAccepted,false);
+    assert.equal(report.solutionState,"not-checked");
+    assert.equal(report.result,"deployment-directory-mismatch");
+    assert.deepEqual(report.tables,{});
+    assert.equal(f.calls.length,1);
+    for (const privateValue of [directory,jwt(),"private provider details",challenge(directory)]) {
+      assert.ok(!JSON.stringify(report).includes(privateValue));
+    }
+  }
+});
+test("a matching directory challenge does not imply the application user is accepted", async () => {
+  const f = mockFetch(() => new Response("",{status:401,headers:{"www-authenticate":challenge(tenant)}}));
+  const report = await preflight({...args,token:jwt(),fetcher:f.fetcher});
+  assert.equal(report.environmentTenantMatchesDeployment,true);
+  assert.equal(report.result,"deployment-identity-not-accepted");
+  assert.equal(report.identityAccepted,false);
+  assert.equal(f.calls.length,1);
+});
+test("ambiguous, untrusted or unrelated challenges remain an unclassified identity denial", async () => {
+  const africa=DOMAINS["skunkworks.africa"];
+  const headers=[
+    "", challenge("common"), challenge(africa).replace("login.microsoftonline.com","evil.example"),
+    challenge(africa,"https://wrong.crm4.dynamics.com/"),
+    challenge(africa,JOBS_ORIGIN+"/?untrusted=1"),
+    challenge(africa).split(", resource_id=")[0],
+    challenge(africa)+", resource_id="+JOBS_ORIGIN+"/",
+    challenge(africa)+", "+challenge(tenant),
+    challenge(africa)+", trace="+"x".repeat(8192)
+  ];
+  for (const header of headers) {
+    const f=mockFetch(()=>new Response("",{status:401,headers:{"www-authenticate":header}}));
+    const report=await preflight({...args,token:jwt(),fetcher:f.fetcher});
+    assert.equal(report.environmentTenantMatchesDeployment,null);
+    assert.equal(report.result,"deployment-identity-not-accepted");
+    assert.equal(f.calls.length,1);
+  }
+});
+test("a non-401 response cannot supply the environment directory diagnostic", async () => {
+  const f=mockFetch(()=>new Response("",{status:403,headers:{"www-authenticate":challenge(DOMAINS["skunkworks.africa"])}}));
+  const report=await preflight({...args,token:jwt(),fetcher:f.fetcher});
+  assert.equal(report.environmentTenantMatchesDeployment,null);
+  assert.equal(report.result,"deployment-identity-not-accepted");
+  assert.equal(f.calls.length,1);
+});
 test("missing Jobs solution is not treated as ready or created automatically", async () => {
   const f = mockFetch(url => url.pathname.endsWith("/WhoAmI") ? who() : Response.json({value:[]}));
   const report = await preflight({...args,token:jwt(),fetcher:f.fetcher});
