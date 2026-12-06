@@ -79,6 +79,40 @@ test("a matching directory challenge does not imply the application user is acce
   assert.equal(report.identityAccepted,false);
   assert.equal(f.calls.length,1);
 });
+test("quoted Bearer parameters and case variants retain the directory diagnostic", async () => {
+  for (const directory of [tenant, DOMAINS["skunkworks.africa"]]) {
+    const header = `bEaReR realm="", RESOURCE_ID="${JOBS_ORIGIN}/", AUTHORIZATION_URI="https://login.microsoftonline.com/${directory}/oauth2/authorize"`;
+    const f = mockFetch(() => new Response("", {status:401,headers:{"www-authenticate":header}}));
+    const report = await preflight({...args,token:jwt(),fetcher:f.fetcher});
+    assert.equal(report.environmentTenantMatchesDeployment,directory === tenant);
+    assert.equal(report.identityAccepted,false);
+    assert.equal(f.calls.length,1);
+  }
+});
+test("duplicate authorities, other schemes and malformed parameters cannot establish a directory", async () => {
+  const authority = `authorization_uri=https://login.microsoftonline.com/${DOMAINS["skunkworks.africa"]}/oauth2/authorize`;
+  const resource = `resource_id=${JOBS_ORIGIN}/`;
+  const headers = [
+    `Bearer ${authority}, ${authority}, ${resource}`,
+    `Basic ${authority}, ${resource}`,
+    `Bearer ${authority}, Basic ${resource}`,
+    `Bearer realm="embedded ${authority}, ${resource}", error=denied`,
+    `Bearer ${authority}, ${resource},`,
+    `Bearer ${authority} ${resource}`,
+    `Bearer ${authority}, ${resource}, realm="unterminated`,
+    `Bearer ${authority}, resource_id="${JOBS_ORIGIN}/"suffix`
+  ];
+  for (const header of headers) {
+    const f = mockFetch(() => new Response("",{status:401,headers:{"www-authenticate":header}}));
+    const report = await preflight({...args,token:jwt(),fetcher:f.fetcher});
+    assert.equal(report.environmentTenantMatchesDeployment,null,header);
+    assert.equal(report.result,"deployment-identity-not-accepted");
+    assert.equal(report.identityAccepted,false);
+    assert.equal(report.solutionState,"not-checked");
+    assert.deepEqual(report.tables,{});
+    assert.equal(f.calls.length,1);
+  }
+});
 test("ambiguous, untrusted or unrelated challenges remain an unclassified identity denial", async () => {
   const africa=DOMAINS["skunkworks.africa"];
   const headers=[

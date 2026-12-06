@@ -22,10 +22,22 @@ function cli(args) {
 }
 function environmentChallengeTenant(header) {
   if (typeof header !== "string" || header.length > 8192) return null;
-  const tenant = challengeTenant(header);
-  const resources = [...header.matchAll(/(?:^|[\s,])resource_id\s*=\s*(?:"([^"]+)"|([^,\s]+))/gi)];
-  if (!tenant || resources.length !== 1) return null;
-  const resource = resources[0][1] || resources[0][2];
+  // Accept a single Bearer challenge only. Parse complete parameters so text
+  // inside a quoted realm cannot masquerade as an authority or resource.
+  const bearer = /^Bearer[ \t]+(.+)$/i.exec(header.trim());
+  if (!bearer) return null;
+  const params = new Map();
+  const parameter = /([a-z_][a-z0-9_]*)[ \t]*=[ \t]*(?:"([^"\\\x00-\x1f\x7f]*)"|([^,\s"\\\x00-\x1f\x7f]+))[ \t]*(?:,[ \t]*(?=\S)|$)/giy;
+  let offset = 0;
+  while (offset < bearer[1].length) {
+    const match = parameter.exec(bearer[1]);
+    if (!match || params.has(match[1].toLowerCase())) return null;
+    params.set(match[1].toLowerCase(), match[2] ?? match[3]);
+    offset = parameter.lastIndex;
+  }
+  if (!params.has("authorization_uri") || !params.has("resource_id")) return null;
+  const tenant = challengeTenant("authorization_uri=" + JSON.stringify(params.get("authorization_uri")));
+  const resource = params.get("resource_id");
   return resource === JOBS_ORIGIN || resource === JOBS_ORIGIN + "/" ? tenant : null;
 }
 
