@@ -16,3 +16,6 @@ import "./scimFunctions.js";
 // Authenticated, per-learner Skunky assessment and IDR records.
 import "./skunkieAssessmentFunctions.js";
 import "./skunkieOrchestrationFunctions.js";
+
+// Read-only tenant integration metadata; disabled until explicitly configured.
+import "./integrationConnectionsFunctions.js";

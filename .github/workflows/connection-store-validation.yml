@@ -5,6 +5,14 @@ on:
     paths:
       - 'integration-contracts/**'
       - 'api/lmsCosmosStore.ts'
+      - 'api/integrationConnectionsFunctions.ts'
+      - 'api/entrypoint.ts'
+      - 'api/auth.ts'
+      - 'api/http.ts'
+      - 'tests/integrationConnectionsFunctions.test.ts'
+      - 'scripts/verify-integration-api-build.mjs'
+      - 'tsconfig.api.json'
+      - 'package.json'
       - '.github/workflows/connection-store-validation.yml'
 permissions:
   contents: read

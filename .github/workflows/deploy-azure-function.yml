@@ -33,6 +33,14 @@ on:
       - package.json
       - package-lock.json
       - tsconfig.api.json
+      - integration-contracts/tenant-connection-reader.mjs
+      - integration-contracts/tenant-connection-reader.d.mts
+      - integration-contracts/tenant-authority.mjs
+      - integration-contracts/tenant-scope.mjs
+      - integration-contracts/connection-store.mjs
+      - integration-contracts/connection-config.mjs
+      - integration-contracts/provider-registry.mjs
+      - scripts/verify-integration-api-build.mjs
       - src/jobs/model.ts
       - infra/**
       - scripts/bootstrap-azure-oidc.ps1
