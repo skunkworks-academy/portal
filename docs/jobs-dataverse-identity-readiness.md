@@ -27,6 +27,14 @@ The endpoint currently advertises the **Africa directory**, independently corrob
 
 An authorised administrator must reconcile the target environment's URL, environment/organisation IDs and directory in Power Platform before activation. If a different intended environment is identified, review that separately; do not repoint the pinned URL or substitute the default environment. Do not copy these observations into production settings as an unreviewed activation action.
 
+### Rechecked 4 December 2026
+
+An unauthenticated, no-redirect request to the pinned `WhoAmI` endpoint again returned HTTP 401 with the same Africa authority and exact resource. Both domain issuer documents returned HTTP 200 with the tenant IDs above. Jobs health remained HTTP 503 `setup_required`, and the unauthenticated workspace returned HTTP 401 with `Cache-Control: private, no-store`.
+
+Keep Azure hosting, Portal user identity and Dataverse runtime identity separate. The [hosting contract](digital-africa-tenant-integration.md) records Digital tenant `338a8916-80d9-467c-a94a-7f61d04ef7d5` and subscription `9f19b7fc-4a54-4c11-8cea-239dcf3392a4`; this is repository evidence, not a fresh authenticated Azure inventory. The [1 December owner clarification](https://github.com/skunkworks-academy/jobs/issues/16#issuecomment-7313357327) also expected Dataverse in Digital, which conflicts with the endpoint observations. Environment and organisation IDs still require administrator verification. Neither an Azure subscription name nor a user's email domain resolves that conflict.
+
+The existing deployment resolver can select a corroborated challenge tenant when `JOBS_DATAVERSE_TENANT_ID` is blank; it rejects an explicit tenant contradicted by the challenge. Therefore a deployment is not a read-only reconciliation step. Do not dispatch deployment, change the Digital OIDC identity, widen learner/recruiter access or grant Dataverse access to the deployment identity to resolve this discrepancy. A separately reviewed runtime configuration may use a dedicated single-tenant application in the administrator-verified Dataverse directory while Azure hosting remains in Digital.
+
 ### Activation matrix
 
 | Item | Current evidence | Required before activation |
@@ -61,7 +69,7 @@ No schema, application user, role, consent, secret, production variable or candi
    `JOBS_DATAVERSE_CLIENT_ID`, and `JOBS_DATAVERSE_SECRET_URI`.
    **Never put the secret value or client credential in GitHub issues or logs.**
    The tenant ID must match the verified environment; absent or invalid values fail
-   closed as `503 jobs_setup_required`.
+   closed as HTTP 503 with `status: setup_required` at the Jobs health endpoint.
 6. Verify `GET /api/health/jobs` reports HTTP 200 and `status: ready`
    (not HTTP 503 `setup_required`). Then complete authenticated two-candidate
    and recruiter acceptance tests, record isolation, consent, vacancy closure and
