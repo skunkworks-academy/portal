@@ -44,7 +44,7 @@
   --blue: var(--academy-link);
 }
 
-body { background: var(--academy-bg); }
+body { background: var(--sk-bg); color: var(--sk-text); }
 button, .button.primary, .btn.primary, .primary-button, .cta-primary {
   border-color: var(--academy-accent);
   background: var(--academy-accent);

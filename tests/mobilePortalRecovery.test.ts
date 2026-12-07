@@ -58,9 +58,10 @@ describe("Portal mobile sign-in and student data integrity", () => {
     expect(landing).toContain("setRedirecting(false)");
   });
 
-  it("uses high-contrast Academy navy/blue and accessible mobile layout", () => {
+  it("uses high-contrast Group neutral surfaces and accessible mobile layout", () => {
     const css = read("../src/student-experience.css");
-    expect(css).toContain("background:linear-gradient(125deg,#03033a");
+    expect(css).toContain(".student-hero-card{background:var(--sk-group-carbon);color:#fff");
+    expect(css).not.toContain("background:linear-gradient(125deg,#03033a");
     expect(css).toContain(".student-hero-card :is(h2,p){color:#fff}");
     expect(css).toContain(".student-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}");
     expect(css).toContain("@media(max-width:520px)");

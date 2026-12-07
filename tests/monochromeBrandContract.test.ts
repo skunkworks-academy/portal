@@ -15,7 +15,7 @@ describe("commit-pinned Group monochrome-first contract", () => {
       ["src/portal-entry-theme.css", /--entry-on-action: var\(--sw-on-action\)/],
       ["src/academy-workspace.css", /\.aw-welcome\{[^}]*background:var\(--sk-group-carbon\)/],
       ["src/student-experience.css", /\.student-hero-card\{background:var\(--sk-group-carbon\)/],
-      ["src/jobs/workspace.css", /\.jw-coach\{[^}]*background:var\(--sk-group-carbon\)/],
+      ["src/jobs/workspace.css", /\.jw-coach\s*\{[^}]*background:var\(--sk-group-carbon\)/],
     ] as const) expect(read(file)).toMatch(pattern);
   });
   it("retains distinct learner-selected palettes", () => {

@@ -11,14 +11,18 @@ try {
   for(const os of ['light','dark']) for(const width of [375,1440]) for(const [theme,swa] of [['',''],['light',''],['dark',''],['system','light'],['system','dark'],['light','dark'],['dark','light']]){
     const context=await browser.newContext({viewport:{width,height:900},colorScheme:os,reducedMotion:'reduce'});
     const page=await context.newPage();
-    await page.setContent(html);
-    await page.evaluate(([theme,swa])=>{if(theme)document.documentElement.dataset.theme=theme;if(swa)document.documentElement.dataset.swaTheme=swa;},[theme,swa]);
-    await page.addStyleTag({content:css});
+    // Use a standards-mode document with the explicit preference set before CSS parsing.
+    const attributes=(theme?' data-theme="'+theme+'"':'')+(swa?' data-swa-theme="'+swa+'"':'');
+    await page.setContent('<!doctype html><html'+attributes+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body>'+html+'</body></html>');
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const effective=['light','dark'].includes(theme)?theme:swa||os;
     const label=[os,width,theme||'unset',swa||'unset'].join(' ');
     const colour=(selector,key)=>page.locator(selector).first().evaluate((el,k)=>getComputedStyle(el)[k],key);
     const canvas=effective==='light'?light:dark, action=effective==='light'?dark:darkText, onAction=effective==='light'?light:dark;
-    assert.equal(await colour('body','backgroundColor'),canvas,label+' canvas');
+    const rootRoles=await page.evaluate(()=>Object.fromEntries(['--sk-bg','--academy-bg','--sk-action','--sk-on-action'].map(k=>[k,getComputedStyle(document.documentElement).getPropertyValue(k).trim().toLowerCase()])));
+    assert.equal(rootRoles['--sk-bg'],effective==='light'?'#ffffff':'#111111',label+' canonical canvas '+JSON.stringify(rootRoles));
+    assert.equal(rootRoles['--academy-bg'],rootRoles['--sk-bg'],label+' Academy alias');
+    assert.equal(await colour('body','backgroundColor'),canvas,label+' canvas '+JSON.stringify(rootRoles));
     assert.equal(await colour('body','backgroundImage'),'none',label+' no decorative gradient');
     for(const sel of ['#generic','#entry-action','#jobs-action','#lms-action','.learner-onboarding button','.student-nav-item.active']){
       assert.equal(await colour(sel,'backgroundColor'),action,label+' '+sel+' action');

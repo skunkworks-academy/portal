@@ -7,7 +7,7 @@ body[data-portal-onboarding] .swa-global-nav__toggle{display:none!important}
 .portal-canonical-navigation>p{font-size:11px;letter-spacing:.1em;font-weight:800;opacity:.8}
 .portal-canonical-navigation details{margin:4px 0}.portal-canonical-navigation summary{cursor:pointer;min-height:44px;padding:12px 8px;font-weight:700}
 .portal-canonical-navigation ul{list-style:none;margin:0;padding:0 0 10px 8px}.portal-canonical-navigation a{display:block;min-height:40px;padding:10px 8px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
-.portal-canonical-navigation :is(a,summary):focus-visible,.portal-account-sidebar>a:focus-visible{outline:3px solid var(--sk-group-white);outline-offset:2px}
+.portal-canonical-navigation :is(a,summary):focus-visible,.portal-account-sidebar>a:focus-visible{outline:3px solid var(--sk-focus);outline-offset:2px}
 .portal-canonical-navigation :is(a,summary):hover{background:rgba(128,128,128,.18);border-radius:6px}
 .portal-account-layout{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:80vh}
 .portal-account-sidebar{display:flex;flex-direction:column;padding:24px 18px;background:var(--sk-group-carbon);color:var(--sk-group-white);position:sticky;top:var(--swa-nav-height,80px);height:calc(100dvh - var(--swa-nav-height,80px));overflow:auto;z-index:100}
@@ -36,3 +36,6 @@ body[data-portal-workspace] :is(.aw-sidebar,.student-sidebar){width:264px;overfl
   .portal-account-sidebar,.portal-sidebar-overlay,.portal-sidebar-fallback-toggle{display:none!important}
   .portal-account-layout{display:block!important;min-height:0!important}
 }
+
+/* These two sidebar surfaces are fixed inverse, independent of the OS theme. */
+:is(.aw-sidebar,.portal-account-sidebar) .portal-canonical-navigation :is(a,summary):focus-visible,.portal-account-sidebar>a:focus-visible{outline-color:var(--sk-group-white)}

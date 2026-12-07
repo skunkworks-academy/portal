@@ -15,3 +15,5 @@ Vitest checks immutable source identity, permitted selector adaptation, key role
 
 ## Boundaries
 No auth, role, tenant, API, course progress, pricing, route, live data, infrastructure, GitHub Pages or application deployment configuration changes. No merge/deploy. Rollback by reverting the eventual consumer release; retain canonical pin and earlier revision.
+
+Initial CI caught a themeVersion manifest mismatch, two static-test contract issues and an explicit-dark canvas regression. The follow-up synchronises only the themeVersion, uses canonical canvas roles directly, preserves visible focus on both theme-matched and inverse sidebars, and adds root-role diagnostics in the standards-mode browser fixture. Identity mode, shell version, CSP, deployment workflow generation and build timestamp remain unchanged.
