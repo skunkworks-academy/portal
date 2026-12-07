@@ -15,6 +15,16 @@ on:
       - 'src/jobs/account.ts'
       - 'src/styles.css'
       - 'src/academy-brand-theme.css'
+      - 'src/assets/*token*.css'
+      - 'src/assets/brand-colours.css'
+      - 'src/portal-entry-theme.css'
+      - 'src/academy-workspace.css'
+      - 'src/student-experience.css'
+      - 'src/learner-discovery.css'
+      - 'src/jobs/workspace.css'
+      - 'src/lms-workspace.css'
+      - 'src/learner-onboarding.css'
+      - 'src/portal-sidebar.css'
       - 'src/types.ts'
       - 'package.json'
       - 'package-lock.json'
@@ -49,6 +59,8 @@ jobs:
         run: npm ci --ignore-scripts --prefix tests/browser/profile-import
       - name: Install Chromium and system dependencies
         run: node tests/browser/profile-import/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      - name: Verify monochrome role colours in isolated Chromium fixtures
+        run: node tests/browser/profile-import/monochrome-roles.mjs
       - name: Build production Portal and verify fixture exclusion
         shell: bash
         run: |

@@ -8,19 +8,6 @@
   color-scheme: light dark;
   font-family: "IBM Plex Sans", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  --academy-bg: #f8fafc;
-  --academy-bg-soft: #eef4f8;
-  --academy-surface: #ffffff;
-  --academy-surface-subtle: rgba(255, 255, 255, .82);
-  --academy-surface-elevated: #ffffff;
-  --academy-text: #050505;
-  --academy-muted: #334155;
-  --academy-muted-strong: #1f2937;
-  --academy-line: #cbd5e1;
-  --academy-line-soft: #e5e7eb;
-  --academy-accent: #1e6bd0;
-  --academy-accent-2: #0e7490;
-  --academy-focus: #0f766e;
   --academy-success: #05603a;
   --academy-success-bg: #d1fadf;
   --academy-warning: #875300;
@@ -33,58 +20,15 @@
   --academy-shadow-soft: 0 14px 36px rgba(31, 45, 61, .09);
 
   --academy-nav-height: 76px;
-  --academy-nav-bg: rgba(255, 255, 255, .94);
-  --academy-nav-text: #050505;
-  --academy-nav-muted: #334155;
-  --academy-nav-line: #cbd5e1;
-  --academy-menu-surface: #ffffff;
-  --academy-pill-bg: rgba(0, 0, 0, .035);
-  --academy-pill-hover: rgba(15, 118, 110, .12);
-  --academy-logo-light: inline-block;
-  --academy-logo-dark: none;
 
-  --ink: var(--academy-text);
-  --muted: var(--academy-muted);
-  --line: var(--academy-line);
-  --panel: var(--academy-surface);
-  --page: var(--academy-bg);
-  --soft: var(--academy-bg-soft);
-  --teal: var(--academy-focus);
-  --teal-strong: #0b6f67;
-  --cyan: #75f0e5;
-  --blue: #245b89;
   --shadow: var(--academy-shadow-soft);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --academy-bg: #050505;
-    --academy-bg-soft: #0b0b0b;
-    --academy-surface: #101010;
-    --academy-surface-subtle: rgba(255, 255, 255, .055);
-    --academy-surface-elevated: #151515;
-    --academy-text: #f5f5f5;
-    --academy-muted: #d1d5db;
-    --academy-muted-strong: #e5e7eb;
-    --academy-line: #3f3f46;
-    --academy-line-soft: #2a2a2a;
-    --academy-accent: #1e6bd0;
-    --academy-accent-2: #06b6d4;
-    --academy-focus: #75f0e5;
     --academy-shadow: 0 24px 80px rgba(0, 0, 0, .55);
     --academy-shadow-soft: 0 18px 44px rgba(0, 0, 0, .38);
-    --academy-nav-bg: rgba(5, 5, 5, .94);
-    --academy-nav-text: #ffffff;
-    --academy-nav-muted: #e5e7eb;
-    --academy-nav-line: #3f3f46;
-    --academy-menu-surface: #0b0b0b;
-    --academy-pill-bg: rgba(255, 255, 255, .055);
-    --academy-pill-hover: rgba(117, 240, 229, .13);
-    --academy-logo-light: none;
-    --academy-logo-dark: inline-block;
 
-    --teal-strong: #12a594;
-    --blue: #bfdbfe;
   }
 }
 
@@ -94,10 +38,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background:
-    radial-gradient(circle at top left, rgba(30, 107, 208, .18), transparent 34rem),
-    radial-gradient(circle at top right, rgba(6, 182, 212, .14), transparent 32rem),
-    var(--academy-bg);
+  background: var(--academy-bg);
   color: var(--academy-text);
   font-family: inherit;
   line-height: 1.5;
@@ -111,11 +52,11 @@ button,a,input,select,textarea { -webkit-tap-highlight-color: transparent; }
 img,svg,video,canvas { max-width: 100%; }
 button {
   min-height: 44px;
-  border: 1px solid var(--academy-focus);
+  border: 1px solid var(--academy-accent);
   border-radius: 12px;
   padding: 0 16px;
-  color: #fff;
-  background: var(--academy-focus);
+  color: var(--academy-on-action);
+  background: var(--academy-accent);
   cursor: pointer;
   font-weight: 850;
 }
@@ -124,7 +65,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 input,select,textarea {
   width: 100%;
   min-height: 44px;
-  border: 1px solid var(--academy-line);
+  border: 1px solid var(--academy-control-border);
   border-radius: 12px;
   padding: 10px 12px;
   color: var(--academy-text);
@@ -243,14 +184,14 @@ body.swa-has-global-nav .top[data-fallback-header="true"] { display: none !impor
 }
 .links .microsoft-signin,
 .primary-action {
-  color: #fff;
-  border-color: transparent;
-  background: linear-gradient(135deg, var(--academy-accent), var(--academy-accent-2));
+  color: var(--academy-on-action);
+  border-color: var(--academy-accent);
+  background: var(--academy-accent);
 }
 .links .microsoft-signin:hover,
 .primary-action:hover {
-  color: #fff;
-  background: linear-gradient(135deg, #1557ad, #0e7490);
+  color: var(--academy-on-action);
+  background: var(--academy-action-hover);
 }
 .links .nav-user {
   color: var(--academy-nav-text);
@@ -768,7 +709,7 @@ label {
 .certificateWallet{max-width:1100px;margin:3rem auto;padding:clamp(1rem,3vw,2.5rem);color:inherit}
 .certificateWalletHeader{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 .certificateWalletActions{display:flex;gap:1rem;flex-wrap:wrap;margin:1.25rem 0}
-.certificateWalletActions a,.certificateWalletActions button,.certificateWalletHeader button,.certificateWalletStaff button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.7rem 1rem;border:2px solid #1e6bd0;border-radius:.6rem;background:#1e6bd0;color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.certificateWalletActions a,.certificateWalletActions button,.certificateWalletHeader button,.certificateWalletStaff button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.7rem 1rem;border:2px solid var(--academy-accent);border-radius:.6rem;background:var(--academy-accent);color:var(--academy-on-action);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
 .certificateWalletStaff,.certificateWalletAward{border:1px solid #93a3b8;padding:1.5rem;margin-top:2rem;border-radius:.8rem}
 .certificateWalletStaff label{display:flex;flex-direction:column;gap:.4rem;margin:1rem 0;font-weight:700}
 .certificateWalletStaff label:has(input[type=checkbox]){flex-direction:row;align-items:center}
@@ -777,9 +718,9 @@ label {
 .certificateWalletPreview img{display:block;max-width:100%;height:auto;border:1px solid #d1d5db}
 @media print{body>*:not(#root){display:none!important}.certificateWalletHeader,.certificateWallet>p,.certificateWalletActions,.certificateWalletStaff{display:none!important}.certificateWalletAward{border:0;margin:0;padding:0}.certificateWalletAward>h2,.certificateWalletAward>p{display:none}.certificateWalletPreview img{width:100%;border:0}@page{size:landscape;margin:8mm}}
 
-.certificateWalletRequest{border:1px solid #93a3b8;border-left:5px solid #1e6bd0;background:transparent;border-radius:.8rem;padding:1.5rem;margin:1.3rem 0}
+.certificateWalletRequest{border:1px solid #93a3b8;border-left:5px solid var(--academy-control-border);background:transparent;border-radius:.8rem;padding:1.5rem;margin:1.3rem 0}
 .certificateWalletRequest label{font-weight:800;display:block;margin:1rem 0 .4rem}
 .certificateWalletRequest input{font:inherit;display:block;width:min(100%,440px);min-height:44px;padding:.7rem;border:1px solid #64748b;background:inherit;color:inherit;border-radius:.5rem;margin-bottom:1rem}
-.certificateWalletRequest button{font:inherit;font-weight:700;min-height:44px;padding:.7rem 1rem;background:#1e6bd0;color:#fff;border:2px solid #1e6bd0;border-radius:.55rem;cursor:pointer}
+.certificateWalletRequest button{font:inherit;font-weight:700;min-height:44px;padding:.7rem 1rem;background:var(--academy-accent);color:var(--academy-on-action);border:2px solid var(--academy-accent);border-radius:.55rem;cursor:pointer}
 .certificateWalletRequest button:disabled{opacity:.6;cursor:not-allowed}
-.certificateWalletRequest :is(button,input):focus-visible{outline:3px solid #f24208;outline-offset:3px}
+.certificateWalletRequest :is(button,input):focus-visible{outline:3px solid var(--academy-focus);outline-offset:3px}
