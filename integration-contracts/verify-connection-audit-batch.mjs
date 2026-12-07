@@ -171,6 +171,16 @@ function registerTests(test, assert, createAuditedConnectionMutator, membershipK
     assert.equal(f.rows.has(`integration-audit-v1:${org}:${result.auditEventId}`),true);
     assert.equal(JSON.stringify(result).includes('private failure'),false);
   });
+  test('transport exceptions with conflict status still require reconciliation',async()=>{
+    for(const status of [409,412]){
+      const f=fixture();
+      f.execute=async(...args)=>{await f.applyBatch(...args);throw Object.assign(Error('synthetic lost acknowledgement'),{status});};
+      const result=await create(f);
+      assert.equal(result.reason,'reconciliation_required');
+      assert.equal(f.batches.length,1);
+      assert.equal(f.rows.has(`integration-audit-v1:${org}:${result.auditEventId}`),true);
+    }
+  });
   test('partial, malformed and uncertain batch results never report success',async()=>{
     for(const response of [null,[],[{statusCode:201}],[{statusCode:201},{statusCode:424}],
       [{statusCode:'201'},{statusCode:201}],[{statusCode:429},{statusCode:424}]]){

@@ -71,9 +71,16 @@ export function createAuditedConnectionMutator({authenticate, store, executeBatc
         ];
         if (attempted) throw unavailable();
         attempted = true;
-        const results = await executeBatch(organizationId, operations);
-        if (!Array.isArray(results) || results.length !== 2) throw unavailable();
-        const codes = [results[0]?.statusCode, results[1]?.statusCode];
+        let codes;
+        try {
+          const results = await executeBatch(organizationId, operations);
+          if (!Array.isArray(results) || results.length !== 2) throw unavailable();
+          codes = [results[0]?.statusCode, results[1]?.statusCode];
+        } catch {
+          // An exception (even status 409) is not a verified rollback result.
+          // Prevent the existing store's conflict mapping from swallowing it.
+          throw unavailable();
+        }
         if (codes[0] === (creating ? 201 : 200) && codes[1] === 201) return;
         // Recognise only an explicit complete rollback result. A timeout,
         // malformed acknowledgement or ambiguous error requires reconciliation.
