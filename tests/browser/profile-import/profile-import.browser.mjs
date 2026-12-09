@@ -54,7 +54,7 @@ async function assertLayout(page, info) {
   });
   expect(metrics.width).toBeLessThanOrEqual(metrics.viewport + 1);
   expect(metrics.columns).toBe(metrics.viewport <= 560 ? 1 : 2);
-  expect(metrics.background).toBe(info.project.use.colorScheme === "dark" ? "#05050b" : "#f7f9fc");
+  expect(metrics.background.toLowerCase()).toBe(info.project.use.colorScheme === "dark" ? "#111111" : "#ffffff");
   for (const control of metrics.controls) {
     expect(control.left).toBeGreaterThanOrEqual(-1);
     expect(control.right).toBeLessThanOrEqual(metrics.viewport + 1);

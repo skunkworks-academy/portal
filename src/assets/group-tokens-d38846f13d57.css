@@ -1,0 +1,87 @@
+/* Skunkworks Design System 1.0.0 — semantic tokens; use roles, not raw colours. */
+:root {
+  color-scheme: light;
+  --sk-font: Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --sk-mono: 'Cascadia Code', Consolas, monospace;
+  --sk-bg: #ffffff; --sk-surface: #f2f2f2; --sk-layer: #fafafa;
+  --sk-text: #111111; --sk-muted: #595959; --sk-border: #d4d4d4;
+  --sk-control-border: #767676; --sk-action: #111111; --sk-on-action: #ffffff;
+  --sk-hover: #e5e5e5; --sk-focus: #005fcc; --sk-link: #005fcc;
+  --sk-success: #176b3a; --sk-danger: #b42318; --sk-warning: #805600;
+  --sk-space-1: 4px; --sk-space-2: 8px; --sk-space-3: 12px; --sk-space-4: 16px;
+  --sk-space-6: 24px; --sk-space-8: 32px; --sk-space-12: 48px; --sk-space-16: 64px;
+  --sk-radius: 8px; --sk-duration: 160ms; --sk-ease: cubic-bezier(.2,0,.2,1);
+
+  /* Motion scales for new components. Existing duration and easing values are retained. */
+  --sk-motion-duration-instant: 0ms;
+  --sk-motion-duration-quick: 100ms;
+  --sk-motion-duration-standard: 160ms;
+  --sk-motion-duration-expressive: 240ms;
+  --sk-motion-duration-indicator: 800ms;
+  --sk-motion-ease-standard: cubic-bezier(.2,0,.2,1);
+  --sk-motion-ease-enter: cubic-bezier(0,0,.2,1);
+  --sk-motion-ease-exit: cubic-bezier(.4,0,1,1);
+  --sk-motion-ease-linear: linear;
+  --sk-motion-distance-overlay: 8px;
+
+  /* Monochrome-first Group foundations; fixed values across themes. */
+  --sk-group-carbon: #111111;
+  --sk-group-charcoal: #202020;
+  --sk-group-warm-white: #F7F7F5;
+  --sk-group-warm-gray: #D4D4D2;
+
+  /* Legacy palette values retained for compatibility; not default structural roles. */
+  --sk-group-ink-navy: #03033A;
+  --sk-group-skunk-blue: #1E6BD0;
+  --sk-group-signal-orange: #F24208;
+  --sk-group-white: #FFFFFF;
+  --sk-group-off-white: #F7F9FC;
+  --sk-group-graphite: #15171A;
+  --sk-group-steel-gray: #D8DEE8;
+  --sk-group-slate-text: #5A6472;
+
+  /* Qatar regional primitives; opt-in, never global semantic overrides. */
+  --sk-qatar-carbon: #111111;
+  --sk-qatar-white: #FFFFFF;
+  --sk-qatar-off-white: #F7F7F5;
+  --sk-qatar-graphite: #15171A;
+  --sk-qatar-muted: #595959;
+  --sk-qatar-border: #D4D4D4;
+  --sk-qatar-control-border: #767676;
+  --sk-qatar-maroon: #8A1538;
+  --sk-qatar-deep-maroon: #6F102D;
+  --sk-qatar-maroon-tint: #E8A6B7;
+  --sk-qatar-dark-border: #999999;
+  --sk-qatar-dark-hover: #303030;
+
+  /* Compatibility aliases for Group palette consumers. */
+  --sk-academy-carbon: var(--sk-group-carbon);
+  --sk-academy-charcoal: var(--sk-group-charcoal);
+  --sk-academy-warm-white: var(--sk-group-warm-white);
+  --sk-academy-warm-gray: var(--sk-group-warm-gray);
+  --sk-academy-ink-navy: var(--sk-group-ink-navy);
+  --sk-academy-skunk-blue: var(--sk-group-skunk-blue);
+  --sk-academy-signal-orange: var(--sk-group-signal-orange);
+  --sk-academy-white: var(--sk-group-white);
+  --sk-academy-off-white: var(--sk-group-off-white);
+  --sk-academy-graphite: var(--sk-group-graphite);
+  --sk-academy-steel-gray: var(--sk-group-steel-gray);
+  --sk-academy-slate-text: var(--sk-group-slate-text);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --sk-bg: #111111; --sk-surface: #202020; --sk-layer: #171717;
+  --sk-text: #f5f5f5; --sk-muted: #b8b8b8; --sk-border: #454545;
+  --sk-control-border: #999999; --sk-action: #f5f5f5; --sk-on-action: #111111;
+  --sk-hover: #303030; --sk-focus: #91caff; --sk-link: #91caff;
+  --sk-success: #7ad99e; --sk-danger: #ffb4ab; --sk-warning: #f2cc70;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark; --sk-bg: #111111; --sk-surface: #202020; --sk-layer: #171717;
+    --sk-text: #f5f5f5; --sk-muted: #b8b8b8; --sk-border: #454545;
+    --sk-control-border: #999999; --sk-action: #f5f5f5; --sk-on-action: #111111;
+    --sk-hover: #303030; --sk-focus: #91caff; --sk-link: #91caff; --sk-success: #7ad99e;
+    --sk-danger: #ffb4ab; --sk-warning: #f2cc70;
+  }
+}
