@@ -47,7 +47,15 @@ describe("private website enquiries", () => {
   it("rejects callers without staff permission", async () => {
     const s = setup(); s.authenticate.mockRejectedValue(new HttpError(403, "Staff required")); expect((await s.inbox(request())).status).toBe(403);
   });
-  it.each(["https://evil.example", "null", ""])("rejects origin %s", async origin => { const s = setup(); expect((await s.submit(request(data, origin))).status).toBe(403); expect(s.store.put).not.toHaveBeenCalled(); });
+  it.each(["https://evil.example", "https://support.skunkworksacademy.com.evil.example", "null", ""])("rejects origin %s", async origin => { const s = setup(); expect((await s.submit(request(data, origin))).status).toBe(403); expect(s.store.put).not.toHaveBeenCalled(); });
+  it("accepts support-host preflight and persists a support request with the existing safeguards", async () => {
+    const s = setup(), origin = "https://support.skunkworksacademy.com";
+    const preflight = await s.submit(request(undefined, origin, "OPTIONS"));
+    expect(preflight.status).toBe(204); expect(preflight.headers).toMatchObject({ "Access-Control-Allow-Origin": origin });
+    const result = await s.submit(request({ ...data, topic: "support" }, origin));
+    expect(result.status).toBe(201); expect(result.jsonBody).toEqual({ received: true, reference: data.id });
+    expect(s.store.put).toHaveBeenCalledWith("contact-enquiries-v1", `academy:${data.id}`, expect.objectContaining({ topic: "support" }), { ifAbsent: true, ttl: -1 });
+  });
   it("preflights the production contact origin", async () => { const s = setup(); const r = await s.submit(request(undefined, "https://www.skunkworksacademy.com", "OPTIONS")); expect(r.status).toBe(204); expect(r.headers).toMatchObject({ "Access-Control-Allow-Origin": "https://www.skunkworksacademy.com" }); });
   it.each([{ email: "bad" }, { topic: "unknown" }, { message: "short" }, { website: "bot" }, { name: " " }, { message: "a".repeat(5001) }, { id: "bad" }])("validates %j", async update => { expect(() => validateContact({ ...data, ...update })).toThrow(); });
   it("enforces an hourly sender limit in durable storage", async () => {
