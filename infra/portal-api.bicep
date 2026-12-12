@@ -40,6 +40,7 @@ var parsedAllowedOrigins = union(requestedAllowedOrigins, [
   'https://www.skunkworksacademy.com'
   'https://skunkworksacademy.com'
   'https://portal.skunkworksacademy.com'
+  'https://support.skunkworksacademy.com'
   'https://skunkworks-academy.github.io'
 ])
 var effectiveAllowedOrigins = join(parsedAllowedOrigins, ',')
