@@ -71,12 +71,13 @@ def keep_main(f):
     return Image.fromarray(a)
 
 turn_front = split(SRC / 'turn-front.png', 4)        # 0, 45, 90, 135 degrees
+between = split(SRC / 'turn-between.png', 4)        # 22.5, 67.5, 112.5, 157.5 degrees
 back = split(SRC / 'turn-a.png', 6)[5]                # 180 degrees
 mirror = ImageOps.mirror
+near = [turn_front[0], between[0], turn_front[1], between[1], turn_front[2], between[2], turn_front[3], between[3]]
 SETS = {
-    # eight views, 45 degrees apart; the far side is the near side mirrored
-    'turn': [turn_front[0], turn_front[1], turn_front[2], turn_front[3], back,
-             mirror(turn_front[3]), mirror(turn_front[2]), mirror(turn_front[1])],
+    # sixteen views, 22.5 degrees apart; the far side is the near side mirrored
+    'turn': near + [back] + [mirror(f) for f in near[:0:-1]],
     'dance': split(SRC / 'dance.png', 6),
     'slide': split(SRC / 'slide.png', 4),
     'climb': split(SRC / 'climb.png', 4),
@@ -104,14 +105,25 @@ for name, frames in SETS.items():
         y = BASE - g.height if name in ('turn', 'dance') else (CH - g.height) // 2
         cell.alpha_composite(g, (x, max(0, y)))
         atlas_frames.append(cell); sets[name].append(i); i += 1
-rows = -(-len(atlas_frames) // COLS)
-atlas = Image.new('RGBA', (COLS * CW, rows * CH))
-for n, cell in enumerate(atlas_frames):
-    atlas.alpha_composite(cell, ((n % COLS) * CW, (n // COLS) * CH))
+NOTES = {'turn': 'sixteen views 22.5 degrees apart, starting front and turning to his left'}
+
+def write(name, keep):
+    """Pack the chosen sets into name.webp and name.json."""
+    cells, out = [], {}
+    for set_name in keep:
+        out[set_name] = []
+        for k in sets[set_name]:
+            out[set_name].append(len(cells)); cells.append(atlas_frames[k])
+    rows = -(-len(cells) // COLS)
+    atlas = Image.new('RGBA', (COLS * CW, rows * CH))
+    for n, cell in enumerate(cells):
+        atlas.alpha_composite(cell, ((n % COLS) * CW, (n // COLS) * CH))
+    atlas.save(OUT / f'{name}.webp', quality=82, method=6)
+    json.dump({'cell': [CW, CH], 'columns': COLS, 'rows': rows, 'frames': len(cells),
+               'baseline': BASE, 'sets': out, 'notes': NOTES},
+              open(OUT / f'{name}.json', 'w'), indent=1)
+    print(name, 'frames', len(cells), 'atlas', atlas.size, out)
+
 OUT.mkdir(parents=True, exist_ok=True)
-atlas.save(OUT / 'skunkie-atlas-v4.webp', quality=82, method=6)
-json.dump({'cell': [CW, CH], 'columns': COLS, 'rows': rows, 'frames': len(atlas_frames),
-           'baseline': BASE, 'sets': sets,
-           'notes': {'turn': 'eight views 45 degrees apart, starting front and turning to his left'}},
-          open(OUT / 'skunkie-atlas-v4.json', 'w'), indent=1)
-print('frames', len(atlas_frames), 'atlas', atlas.size, sets)
+write('skunkie-atlas-v4', list(sets))           # every set
+write('skunkie-atlas-v4-site', ['turn', 'rocket'])  # just what skunkworksau.com plays
