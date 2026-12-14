@@ -1,16 +1,20 @@
 """Build Skunkie, the Skunkworks robot-skunk mascot, as a rigged, animated glTF.
 
 Run with Blender's Python module:  python build_skunkie.py OUTPUT.glb
-Free tools only (Blender / bpy). Modelled from the approved Skunkie artwork in
-skunkworks-academy/portal (assets/skunkie-motion-v2/reference.png). The robot
+Free tools only (Blender / bpy). Modelled from the approved Skunkie front render: body parts are placed from
+its pixel positions, and the head is shaped from its silhouette and wears its
+face markings (skunkie-face.png, made by make_face.py). The robot
 parts are rigid, so each part follows one bone (no skin weights needed).
 Character faces -Y, Z up, about 1 unit tall; glTF export converts to Y up.
 """
-import math, sys
-import bpy
+import json, math, os, sys
+import bpy, bmesh
 from mathutils import Vector, Euler
 
 OUT = sys.argv[-1] if sys.argv[-1].endswith('.glb') else 'skunkie.glb'
+HERE = os.path.dirname(os.path.abspath(__file__))
+# EMBED_FACE=0 leaves the face image out of the file (the website loads it separately)
+EMBED_FACE = os.environ.get('EMBED_FACE', '1') != '0'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.fps = 30
@@ -30,16 +34,25 @@ def mat(name, color, rough=.35, metal=0., emit=None, strength=0., coat=0.):
         b.inputs['Emission Strength'].default_value = strength
     return m
 
-WHITE = mat('Plating white', (.86, .87, .88), .22, coat=.6)
-FUR = mat('Fur charcoal', (.018, .018, .02), .42)
-FACE = mat('Face white', (.9, .9, .9), .5)
-JOINT = mat('Joint black', (.015, .015, .018), .3, .2)
-EYE = mat('Eye gloss', (.005, .005, .006), .05)
-GLINT = mat('Eye glint', (1, 1, 1), .2, emit=(1, 1, 1), strength=1.5)
+WHITE = mat('Plating white', (.84, .845, .85), .28, coat=.5)
+FUR = mat('Fur charcoal', (.027, .027, .031), .5)
+JOINT = mat('Joint black', (.012, .012, .014), .32, .2)
 CYAN = mat('Core cyan', (.0, .55, .95), .2, emit=(.02, .6, 1.), strength=3.)
 FLAME = mat('Flame', (1., .45, .05), .5, emit=(1., .35, .02), strength=1.6)
 FLAMECORE = mat('Flame core', (1., .9, .4), .5, emit=(1., .8, .2), strength=2.2)
 METAL = mat('Jet metal', (.55, .57, .6), .3, .9)
+# face markings: charcoal head with the white mask, eyes and nose painted from the render
+FACE = mat('Face markings', (1, 1, 1), .42)
+if EMBED_FACE:
+    nt = FACE.node_tree
+    tex = nt.nodes.new('ShaderNodeTexImage')
+    tex.image = bpy.data.images.load(os.path.join(HERE, 'skunkie-face.png'))
+    nt.links.new(tex.outputs['Color'], nt.nodes['Principled BSDF'].inputs['Base Color'])
+
+# Positions are read off the 1024px front render: x from the face axis, z from the floor line.
+PX = 1 / 670
+def P(x, y):
+    return (x - 478) * PX, (845 - y) * PX
 
 # ---------- helpers ----------
 parts = []  # (object, bone)
@@ -108,90 +121,147 @@ def bone(name, head, tail, parent=None, roll=0):
     return b
 
 bone('root', (0, 0, 0), (0, .12, 0))
-bone('hips', (0, 0, .33), (0, 0, .40), 'root')
-bone('spine', (0, 0, .40), (0, 0, .56), 'hips')
-bone('neck', (0, 0, .56), (0, 0, .62), 'spine')
-bone('head', (0, 0, .62), (0, 0, .95), 'neck')
-bone('jets', (0, .1, .46), (0, .1, .36), 'spine')
+bone('hips', (0, 0, .29), (0, 0, .37), 'root')
+bone('spine', (0, 0, .37), (0, 0, .55), 'hips')
+bone('neck', (0, 0, .55), (0, 0, .58), 'spine')
+bone('head', (0, 0, .58), (0, 0, .99), 'neck')
+bone('jets', (0, .1, .44), (0, .1, .34), 'spine')
 for s, x in (('L', 1), ('R', -1)):
-    bone(f'upperarm.{s}', (x * .155, 0, .53), (x * .175, 0, .43), 'spine')
-    bone(f'forearm.{s}', (x * .175, 0, .43), (x * .18, -.01, .34), f'upperarm.{s}')
-    bone(f'hand.{s}', (x * .18, -.01, .34), (x * .18, -.015, .28), f'forearm.{s}')
-    bone(f'thigh.{s}', (x * .075, 0, .34), (x * .08, 0, .22), 'hips')
-    bone(f'shin.{s}', (x * .08, 0, .22), (x * .085, 0, .07), f'thigh.{s}')
-    bone(f'foot.{s}', (x * .085, 0, .07), (x * .085, -.08, .03), f'shin.{s}')
-bone('tail1', (-.02, .09, .34), (-.08, .2, .34), 'hips')
-bone('tail2', (-.08, .2, .34), (-.16, .24, .44), 'tail1')
-bone('tail3', (-.16, .24, .44), (-.2, .22, .58), 'tail2')
+    bone(f'upperarm.{s}', (x * .14, 0, .515), (x * .165, 0, .4), 'spine')
+    bone(f'forearm.{s}', (x * .165, 0, .4), (x * .18, -.01, .28), f'upperarm.{s}')
+    bone(f'hand.{s}', (x * .18, -.01, .28), (x * .185, -.015, .19), f'forearm.{s}')
+    bone(f'thigh.{s}', (x * .085, 0, .3), (x * .087, 0, .21), 'hips')
+    bone(f'shin.{s}', (x * .087, 0, .21), (x * .09, 0, .07), f'thigh.{s}')
+    bone(f'foot.{s}', (x * .09, 0, .07), (x * .095, -.08, .02), f'shin.{s}')
+bone('tail1', (.03, .08, .3), (.13, .16, .25), 'hips')
+bone('tail2', (.13, .16, .25), (.26, .2, .29), 'tail1')
+bone('tail3', (.26, .2, .29), (.27, .15, .48), 'tail2')
 bpy.ops.object.mode_set(mode='OBJECT')
 
-# ---------- body ----------
-# legs
+# ---------- legs ----------
 for s, x in (('L', 1), ('R', -1)):
-    # feet: rounded boots with cyan sole lights
-    sphere(f'boot.{s}', (x * .09, -.04, .045), (.068, .11, .05), WHITE, f'foot.{s}')
-    sphere(f'sole.{s}', (x * .09, -.04, .014), (.066, .107, .016), JOINT, f'foot.{s}', sub=0)
-    torus(f'boot light.{s}', (x * .155, -.04, .045), .017, .005, CYAN, f'foot.{s}', rot=(0, math.pi / 2, 0))
-    capsule(f'shin.{s}', (x * .085, 0, .08), (x * .08, 0, .2), .052, WHITE, f'shin.{s}')
-    torus(f'shin light.{s}', (x * .082, -.05, .14), .014, .004, CYAN, f'shin.{s}')
-    sphere(f'knee.{s}', (x * .08, -.005, .22), (.045, .045, .045), JOINT, f'thigh.{s}')
-    capsule(f'thigh.{s}', (x * .08, 0, .235), (x * .075, 0, .33), .056, JOINT, f'thigh.{s}')
-    sphere(f'thigh plate.{s}', (x * .085, -.02, .29), (.05, .045, .05), WHITE, f'thigh.{s}')
-# hips and torso
-sphere('pelvis', (0, 0, .36), (.125, .095, .07), JOINT, 'hips')
-sphere('belly', (0, -.005, .415), (.1, .082, .05), JOINT, 'spine')
-sphere('chest', (0, 0, .485), (.14, .108, .105), WHITE, 'spine')
-sphere('core socket', (0, -.098, .495), (.042, .02, .042), JOINT, 'spine', sub=0)
-torus('core ring', (0, -.108, .495), .03, .007, CYAN, 'spine')
-sphere('core', (0, -.106, .495), (.014, .006, .014), CYAN, 'spine', sub=0)
-torus('chest light', (.075, -.085, .515), .008, .0025, CYAN, 'spine')
-# arms
+    sphere(f'shoe.{s}', (x * .097, -.035, .05), (.08, .112, .05), WHITE, f'foot.{s}')
+    sphere(f'sole.{s}', (x * .097, -.035, .016), (.083, .115, .019), JOINT, f'foot.{s}', sub=0)
+    capsule(f'sole light.{s}', (x * .072, -.152, .018), (x * .122, -.152, .018), .006, CYAN, f'foot.{s}', sub=0)
+    capsule(f'ankle.{s}', (x * .091, -.005, .082), (x * .091, -.005, .108), .061, JOINT, f'shin.{s}')
+    torus(f'ankle light.{s}', (x * .16, -.005, .1), .02, .0055, CYAN, f'shin.{s}', rot=(0, math.pi / 2, 0))
+    capsule(f'shin.{s}', (x * .09, 0, .11), (x * .087, 0, .215), .064, WHITE, f'shin.{s}')
+    sphere(f'knee.{s}', (x * .087, -.052, .212), (.045, .025, .038), JOINT, f'thigh.{s}')
+    capsule(f'thigh.{s}', (x * .087, 0, .205), (x * .085, 0, .3), .066, WHITE, f'thigh.{s}')
+# ---------- torso ----------
+sphere('pelvis', (0, 0, .31), (.115, .08, .05), WHITE, 'hips')
+sphere('belly', (0, 0, .365), (.112, .086, .052), JOINT, 'spine')
+sphere('chest', (0, 0, .47), (.13, .095, .108), WHITE, 'spine')
+torus('core ring', (0, -.094, .47), .034, .009, CYAN, 'spine')
+sphere('core socket', (0, -.09, .47), (.028, .009, .028), JOINT, 'spine', sub=0)
+for x in (1, -1):
+    capsule('chest light', (x * .07, -.08, .485), (x * .095, -.066, .51), .0045, CYAN, 'spine', sub=0)
+# ---------- arms ----------
 for s, x in (('L', 1), ('R', -1)):
-    sphere(f'shoulder.{s}', (x * .155, 0, .53), (.05, .05, .05), JOINT, f'upperarm.{s}')
-    capsule(f'upperarm.{s}', (x * .16, 0, .51), (x * .175, 0, .44), .042, WHITE, f'upperarm.{s}')
-    sphere(f'elbow.{s}', (x * .175, 0, .43), (.034, .034, .034), JOINT, f'forearm.{s}')
-    capsule(f'forearm.{s}', (x * .176, -.003, .42), (x * .18, -.01, .35), .038, WHITE, f'forearm.{s}')
-    torus(f'wrist light.{s}', (x * .18, -.01, .345), .028, .006, CYAN, f'forearm.{s}', rot=(0, 0, 0))
-    sphere(f'hand.{s}', (x * .18, -.012, .31), (.034, .03, .038), JOINT, f'hand.{s}')
-    sphere(f'thumb.{s}', (x * .165, -.035, .315), (.012, .012, .018), JOINT, f'hand.{s}', sub=0)
-# neck
-capsule('neck', (0, 0, .56), (0, 0, .63), .045, JOINT, 'neck')
+    sphere(f'shoulder.{s}', (x * .138, 0, .515), (.056, .056, .056), JOINT, f'upperarm.{s}')
+    capsule(f'upperarm.{s}', (x * .145, 0, .5), (x * .163, 0, .41), .04, JOINT, f'upperarm.{s}')
+    sphere(f'elbow.{s}', (x * .165, 0, .4), (.036, .036, .036), JOINT, f'forearm.{s}')
+    capsule(f'forearm.{s}', (x * .17, -.003, .385), (x * .18, -.009, .3), .054, WHITE, f'forearm.{s}')
+    torus(f'wrist light.{s}', (x * .233, -.008, .31), .022, .006, CYAN, f'forearm.{s}', rot=(0, math.pi / 2, 0))
+    sphere(f'hand.{s}', (x * .185, -.014, .245), (.044, .036, .048), JOINT, f'hand.{s}')
+    capsule(f'fingers.{s}', (x * .185, -.03, .22), (x * .185, -.036, .19), .025, JOINT, f'hand.{s}', sub=0)
+    sphere(f'thumb.{s}', (x * .163, -.045, .25), (.014, .014, .024), JOINT, f'hand.{s}', sub=0)
+capsule('neck', (0, 0, .53), (0, 0, .6), .045, JOINT, 'neck')
 # rocket jets on the back (hidden unless the jets bone is scaled up)
-for x in (.06, -.06):
-    capsule('jet pack', (x, .11, .5), (x, .11, .41), .03, METAL, 'jets')
-    cone('flame', (x, .11, .31), .03, .2, FLAME, 'jets', rot=(math.pi, 0, 0))
-    cone('flame core', (x, .11, .34), .016, .13, FLAMECORE, 'jets', rot=(math.pi, 0, 0))
+for x in (.055, -.055):
+    capsule('jet pack', (x, .1, .5), (x, .1, .41), .028, METAL, 'jets')
+    cone('flame', (x, .1, .31), .028, .2, FLAME, 'jets', rot=(math.pi, 0, 0))
+    cone('flame core', (x, .1, .34), .015, .13, FLAMECORE, 'jets', rot=(math.pi, 0, 0))
 
-# ---------- head ----------
-H = (0, 0, .78)
-sphere('head', H, (.215, .18, .185), FUR, 'head')
-sphere('crown', (0, .02, .9), (.12, .1, .06), FUR, 'head')
-for x in (1, -1):
-    sphere('ear', (x * .165, .02, .935), (.07, .035, .065), FUR, 'head', rot=(0, x * .5, 0))
-    sphere('ear inner', (x * .16, -.008, .93), (.042, .015, .04), JOINT, 'head', rot=(0, x * .5, 0))
-    # white crescent mask around each eye
-    sphere('eye mask', (x * .088, -.13, .795), (.085, .05, .07), FACE, 'head', rot=(.15, x * -.6, x * .25))
-    # white cheek tufts
-    sphere('cheek', (x * .14, -.11, .69), (.07, .045, .03), FACE, 'head', rot=(0, x * .35, x * .55))
-    sphere('cheek tip', (x * .19, -.07, .665), (.035, .03, .02), FACE, 'head', rot=(0, x * .6, x * .5))
-    # eyes
-    sphere('eye', (x * .072, -.168, .785), (.037, .018, .045), EYE, 'head', rot=(0, x * -.3, 0))
-    sphere('glint', (x * .062, -.184, .8), (.009, .004, .009), GLINT, 'head', sub=0)
-    # dark brow line over the mask
-# forehead V blaze: two slanted white strokes meeting at the bridge
-for x in (1, -1):
-    sphere('blaze', (x * .038, -.155, .875), (.05, .014, .016), FACE, 'head', rot=(0, x * -.7, 0))
-sphere('blaze point', (0, -.168, .842), (.014, .01, .024), FACE, 'head')
-# muzzle: long rounded snout with a glossy nose
-sphere('muzzle', (0, -.17, .69), (.062, .075, .085), FUR, 'head', rot=(.4, 0, 0))
-sphere('nose', (0, -.225, .65), (.032, .022, .024), EYE, 'head')
-sphere('mouth', (0, -.205, .607), (.022, .01, .008), JOINT, 'head', sub=0)
+# ---------- head: shaped from the render's silhouette, face markings projected from the front ----------
+prof = json.load(open(os.path.join(HERE, 'head-profile.json')))
+raw = {int(k): v for k, v in prof['half'].items()}
+half = {y: sum(raw[min(max(t, 268), 455)] for t in range(y - 14, y + 15)) / 29 for y in raw}  # smooth pixel steps
+X0, Y0, X1, Y1 = prof['crop']
+YTOP, YBOT, YEAR, DOME = 182, 466, 268, 140
 
-# ---------- tail: banded tube following a curve ----------
-pts = [(-.04, .09, .33), (-.13, .19, .3), (-.21, .22, .4), (-.22, .19, .54), (-.16, .15, .62)]
-radii = [.55, 1, 1.2, 1.05, .6]
-BANDS = 7
-for i in range(BANDS):
+def width(y):  # head half-width in render pixels at render row y (ears left out)
+    if y < YEAR:
+        return DOME * max(0., 1 - ((YEAR - y) / (YEAR - YTOP)) ** 3) ** (1 / 3)
+    if y > 455:
+        return half[455] * max(0., (YBOT - y) / (YBOT - 455)) ** .7
+    a = int(y); f = y - a
+    return half[a] * (1 - f) + half[min(a + 1, 455)] * f
+
+def smooth(e0, e1, v):
+    t = min(1., max(0., (v - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
+
+def snout(xr, y):  # how far the muzzle juts forward (render pixels)
+    return 78 * math.exp(-(xr / 50) ** 2) * smooth(330, 430, y) * (1 - smooth(446, 466, y)) \
+        + 10 * math.exp(-(xr / 90) ** 2) * smooth(230, 330, y)
+
+# the back of the skull follows a much smoother outline than the front silhouette
+_ys = [YTOP + (YBOT - YTOP) * i / 200 for i in range(201)]
+_ws = [width(y) for y in _ys]
+def back_width(y):
+    i = (y - YTOP) / (YBOT - YTOP) * 200
+    win = [_ws[j] for j in range(max(0, int(i) - 22), min(201, int(i) + 23))]
+    return min(sum(win) / len(win), width(y) * 1.15 + 4)
+
+RINGS, SEGS, HEAD_Y = 56, 72, .02
+bm = bmesh.new()
+uvl = bm.loops.layers.uv.new('UVMap')
+top = bm.verts.new((0, HEAD_Y + 0, (845 - YTOP) * PX))
+rings, uvs = [], {}
+for k in range(1, RINGS):
+    y = YTOP + (YBOT - YTOP) * (1 - math.cos(math.pi * k / RINGS)) / 2
+    w0, wb = width(y), back_width(y)
+    ring = []
+    for j in range(SEGS):
+        ph = 2 * math.pi * j / SEGS
+        c, sn = math.cos(ph), math.sin(ph)
+        w = w0 + (wb - w0) * (.6 if c >= 0 else min(1., .6 - c * 1.6))
+        xr = w * sn
+        depth = (.86 * w * c + snout(xr, y) * max(c, 0) ** 2) if c > 0 else 1.0 * w * c
+        v = bm.verts.new((xr * PX, HEAD_Y - depth * PX, (845 - y) * PX))
+        uvs[v] = ((xr + prof['cx'] - X0) / (X1 - X0), 1 - (y - Y0) / (Y1 - Y0))
+        v.co.z += 0
+        ring.append((v, c))
+    rings.append(ring)
+bottom = bm.verts.new((0, HEAD_Y, (845 - YBOT) * PX))
+uvs[top] = (.5, 1.)
+uvs[bottom] = (.5, 1 - (YBOT - Y0) / (Y1 - Y0))
+faces = []
+for j in range(SEGS):
+    jn = (j + 1) % SEGS
+    faces.append(bm.faces.new((top, rings[0][jn][0], rings[0][j][0])))
+    for r in range(len(rings) - 1):
+        a, b = rings[r], rings[r + 1]
+        faces.append(bm.faces.new((a[j][0], a[jn][0], b[jn][0], b[j][0])))
+    faces.append(bm.faces.new((rings[-1][j][0], rings[-1][jn][0], bottom)))
+fronts = {v: c for ring in rings for v, c in ring}
+for f in faces:
+    f.smooth = True
+    facing = sum(fronts.get(v, 0) for v in f.verts) / len(f.verts)
+    f.material_index = 0 if facing > .12 else 1  # face markings on the front, plain fur behind
+    for l in f.loops:
+        l[uvl].uv = uvs[l.vert]
+bm.normal_update()
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+me = bpy.data.meshes.new('head')
+bm.to_mesh(me)
+bm.free()
+head = bpy.data.objects.new('head', me)
+scene.collection.objects.link(head)
+me.materials.append(FACE)
+me.materials.append(FUR)
+parts.append((head, 'head'))
+# rounded flap ears with a dark inner cup
+for x in (1, -1):
+    ex, ez = P(478 + x * 118, 214)
+    sphere('ear', (ex, .03, ez), (.082, .04, .074), FUR, 'head', rot=(-.2, x * -.55, 0))
+    sphere('ear inner', (ex - x * .004, -.003, ez - .006), (.055, .014, .05), JOINT, 'head', rot=(-.2, x * -.55, 0))
+
+# ---------- tail: a thick skunk plume, dark with a white band and a cyan light ----------
+pts = [(.03, .08, .3), (.14, .16, .235), (.26, .2, .27), (.3, .18, .39), (.25, .13, .5)]
+radii = [.45, 1, 1.15, .95, .2]
+for i, (a, b, m) in enumerate(((0, .4, FUR), (.4, .64, FACE_WHITE := mat('Tail white', (.84, .845, .85), .45)), (.64, 1, FUR))):
     curve = bpy.data.curves.new(f'tail curve {i}', 'CURVE')
     curve.dimensions = '3D'
     sp = curve.splines.new('BEZIER')
@@ -200,25 +270,24 @@ for i in range(BANDS):
         p.co = co
         p.radius = r
         p.handle_left_type = p.handle_right_type = 'AUTO'
-    curve.bevel_depth = .055
-    curve.bevel_resolution = 4
-    curve.resolution_u = 16
+    curve.bevel_depth = .062
+    curve.bevel_resolution = 5
+    curve.resolution_u = 20
     curve.use_fill_caps = True
-    curve.bevel_factor_start = i / BANDS
-    curve.bevel_factor_end = (i + 1) / BANDS + (.01 if i < BANDS - 1 else 0)
-    o = bpy.data.objects.new(f'tail band {i}', curve)
+    curve.bevel_factor_start = a
+    curve.bevel_factor_end = min(1, b + (.01 if b < 1 else 0))
+    o = bpy.data.objects.new(f'tail {i}', curve)
     scene.collection.objects.link(o)
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active = o
     o.select_set(True)
     bpy.ops.object.convert(target='MESH')
     o = bpy.context.object
-    o.data.materials.append(FACE if i % 2 else FUR)
+    o.data.materials.append(m)
     for f in o.data.polygons:
         f.use_smooth = True
-    parts.append((o, 'tail1' if i < 3 else 'tail2' if i < 5 else 'tail3'))
-# cyan light on the tail
-torus('tail light', (-.268, .215, .46), .02, .006, CYAN, 'tail2', rot=(0, math.pi / 2, 0))
+    parts.append((o, ('tail1', 'tail2', 'tail3')[i]))
+torus('tail light', (.33, .2, .31), .022, .006, CYAN, 'tail2', rot=(0, math.pi / 2, 0))
 
 # ---------- parent every part to its bone, keeping world placement ----------
 bpy.context.view_layer.update()
