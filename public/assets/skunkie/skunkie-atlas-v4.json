@@ -1,0 +1,51 @@
+{
+ "cell": [
+  400,
+  640
+ ],
+ "columns": 8,
+ "rows": 4,
+ "frames": 26,
+ "baseline": 624,
+ "sets": {
+  "turn": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "dance": [
+   8,
+   9,
+   10,
+   11,
+   12,
+   13
+  ],
+  "slide": [
+   14,
+   15,
+   16,
+   17
+  ],
+  "climb": [
+   18,
+   19,
+   20,
+   21
+  ],
+  "rocket": [
+   22,
+   23,
+   24,
+   25
+  ]
+ },
+ "notes": {
+  "turn": "eight views 45 degrees apart, starting front and turning to his left"
+ }
+}
