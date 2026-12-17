@@ -31,16 +31,33 @@ param sharePointSitePath string = '/sites/InstructorPortal'
 param jobsDataverseUrl string = 'https://sw.crm14.dynamics.com'
 @description('Verified Entra tenant ID for dedicated Jobs Dataverse environment; blank until approved.')
 param jobsDataverseTenantId string = ''
-param academyPartnerLearnerTenantId string = ''
 param jobsDataversePrefix string = ''
 param jobsDataverseClientId string = ''
 param jobsDataverseSecretUri string = ''
+
+@description('Existing SCIM settings snapshot; use an empty object only for a new app or unconfigured SCIM.')
+@secure()
+param preservedScimSettings object
+
+var scimSettingNames = [
+  'SCIM_ENABLED'
+  'SCIM_PUBLIC_BASE_URL'
+  'SCIM_TOKEN_SIGNING_KEY'
+  'SCIM_CLIENTS_JSON'
+  'SCIM_ENFORCE_PROVISIONED_USERS'
+  'SCIM_ENFORCE_AFRICA_LEARNERS'
+]
+var preservedScimAppSettings = [for setting in filter(items(preservedScimSettings), entry => contains(scimSettingNames, entry.key)): {
+  name: setting.key
+  value: setting.value
+}]
 
 var requestedAllowedOrigins = [for origin in split(allowedOrigins, ','): trim(origin)]
 var parsedAllowedOrigins = union(requestedAllowedOrigins, [
   'https://www.skunkworksacademy.com'
   'https://skunkworksacademy.com'
   'https://portal.skunkworksacademy.com'
+  'https://support.skunkworksacademy.com'
   'https://skunkworks-academy.github.io'
 ])
 var effectiveAllowedOrigins = join(parsedAllowedOrigins, ',')
@@ -167,7 +184,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         allowedOrigins: parsedAllowedOrigins
         supportCredentials: false
       }
-      appSettings: [
+      appSettings: concat([
         {
           name: 'JOBS_DATAVERSE_URL'
           value: jobsDataverseUrl
@@ -203,10 +220,6 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'LMS_COSMOS_CONTAINER'
           value: lmsContainer.name
-        }
-        {
-          name: 'ACADEMY_PARTNER_LEARNER_TENANT_ID'
-          value: academyPartnerLearnerTenantId
         }
         {
           name: 'LMS_HOME_ORGANIZATION_ID'
@@ -268,7 +281,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
           name: 'ALLOWED_ORIGINS'
           value: effectiveAllowedOrigins
         }
-      ]
+      ], preservedScimAppSettings)
     }
   }
 }

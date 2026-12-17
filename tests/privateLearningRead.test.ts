@@ -54,3 +54,18 @@ describe.each([
     expect((await mocks.routes.get(routeName)!.handler(request)).status).toBe(503);
   });
 });
+
+describe("Africa learner private records", () => {
+  it("uses the tenant-qualified record key instead of a Digital learner's record", async () => {
+    const africa = "972e8de4-e365-43a3-99ec-c86a0cc249e8";
+    const oid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const subject = africa + ":" + oid;
+    vi.stubEnv("ENTRA_TENANT_ID", "338a8916-80d9-467c-a94a-7f61d04ef7d5");
+    mocks.requireUser.mockResolvedValue({ tenantId: africa, subject, roles: [] });
+    mocks.get.mockResolvedValue(null);
+    const response = await mocks.routes.get("skunkieLearnerAssessmentGet")!.handler(request);
+    expect(response.status).toBe(200);
+    expect(mocks.get).toHaveBeenCalledWith("skunkie-assessment-v1", "academy:" + subject);
+    expect(mocks.get).not.toHaveBeenCalledWith("skunkie-assessment-v1", "academy:" + oid);
+  });
+});

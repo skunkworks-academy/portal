@@ -23,3 +23,9 @@ html[data-theme=dark] .skunkie,html[data-swa-theme=dark] .skunkie{--sk-bg:#15223
 @media(max-width:600px){.skunkie{right:max(10px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));gap:4px;flex-direction:column;align-items:flex-end}.skunkie__launcher{width:88px}.skunkie__launcher .skunkie-avatar{height:102px;max-width:94px}.skunkie__panel{width:min(360px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 180px);border-radius:16px}.skunkie--chat-only .skunkie__panel{max-height:calc(100dvh - 90px)}.skunkie__messages{max-height:180px}.skunkie__label{font-size:12px;padding:7px 10px}.skunkie__notice{font-size:10px}.skunkie__status{right:0}}
 @media(max-height:520px){.skunkie__launcher .skunkie-avatar{height:80px}.skunkie__panel{max-height:calc(100dvh - 32px)}.skunkie--open{flex-direction:row}.skunkie__messages{max-height:120px}.skunkie__panel{max-width:calc(100vw - 140px)}}
 
+.skunkie__header{gap:8px;flex-wrap:wrap}
+.skunkie .skunkie__tutor{font:inherit;font-size:16px;min-height:44px;width:auto;max-width:100%;margin-left:auto;padding:4px 8px;background:var(--sk-soft);color:var(--sk-text);border:1px solid var(--sk-line);border-radius:8px}
+.skunkie .skunkie__tutor:focus-visible{outline:3px solid #1684ad;outline-offset:2px}
+.skunkie__launcher .skunkie__portrait{object-fit:contain;aspect-ratio:1;max-width:100%}
+.skunkie__launcher .skunkie__astrix{width:100%;height:auto;border-radius:50%;background:radial-gradient(#ffe2bd,#ffba8e)}
+@media(max-height:520px){.skunkie__launcher .skunkie__astrix{max-width:80px}}

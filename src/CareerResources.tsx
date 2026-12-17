@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMsal } from "@azure/msal-react";
+import { portalAccountKey, selectedPortalAccount } from "./jobs/account";
 import { careerApi, careerStatuses, type CareerApplication, type CareerStatus } from "./career-api";
 import { careerCsv, careerSummary, filterCareerRecords } from "./career-utils";
 
 /** Learner-owned application tracker. No CV files or employer submissions occur here. */
 export function CareerResources({ profileHref }: { profileHref: string }) {
   const { instance, accounts } = useMsal();
-  const account = accounts[0];
+  const account = selectedPortalAccount(accounts, instance);
+  const accountId = portalAccountKey(account);
   const [records, setRecords] = useState<CareerApplication[]>([]);
   const [employer, setEmployer] = useState("");
   const [title, setTitle] = useState("");
@@ -32,7 +34,7 @@ export function CareerResources({ profileHref }: { profileHref: string }) {
       .catch(() => { if (!cancelled) { setLoadState("error"); setError("Your private classic tracker could not be loaded. No records have been changed."); } })
       .finally(() => { if (!cancelled) setBusy(false); });
     return () => { cancelled = true; };
-  }, [instance, account?.homeAccountId, reload]);
+  }, [instance, accountId, reload]);
 
   async function addApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

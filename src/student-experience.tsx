@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMsal } from "@azure/msal-react";
+import { portalAccountKey, selectedPortalAccount } from "./jobs/account";
 import { portalApi } from "./api";
 import { classRegistrationAction, type ClassRegistrationFeedback } from "./class-registration-ui";
 import { LearnerDiscovery, PersonalisedLearningOverview } from "./LearnerDiscovery";
@@ -14,6 +15,7 @@ import {
 import { SKUNKIE_AVATAR_SRC } from "./skunkie-assets";
 import { SkunkieOrchestrationPanel } from "./skunkie/SkunkieOrchestrationPanel";
 import { skunkworksTenantId } from "./authConfig";
+import { isAcademyLearnerTenant } from "./academy-tenant-policy";
 import { LmsWorkspace } from "./lms-workspace";
 import { CourseDiscovery } from "./CourseDiscovery";
 import { loadAcademyCatalogue } from "./course-discovery";
@@ -92,10 +94,10 @@ export function StudentExperience({
   onEditLearnerProfile
 }: StudentExperienceProps) {
   const { instance, accounts } = useMsal();
-  const account = accounts[0];
+  const account = selectedPortalAccount(accounts, instance);
   const sidebar = usePortalSidebar();
-  const accountId = account?.homeAccountId ?? "";
-  const canSyncAcademyAccount = profile?.tenantId?.toLowerCase() === skunkworksTenantId.toLowerCase();
+  const accountId = portalAccountKey(account) ?? "";
+  const canSyncAcademyAccount = isAcademyLearnerTenant(profile?.tenantId, skunkworksTenantId);
   // Private pilot is opt-in until real authenticated browser acceptance testing is complete.
   const adaptivePilot = !savedLearnerProfile && Boolean(account && profile) && (
     import.meta.env.VITE_ENABLE_SKUNKIE_ADAPTIVE === "true" ||
@@ -153,7 +155,7 @@ export function StudentExperience({
       setLearnerReady(true);
       return;
     }
-    const identity = account.homeAccountId;
+    const identity = portalAccountKey(account);
     const cached = readBrowserLearnerPreferences(identity);
     setLearnerState(cached ? { accountId: identity, data: cached } : null);
     if (cached) setLearnerNotice("These preferences are saved on this browser; checking account sync.");

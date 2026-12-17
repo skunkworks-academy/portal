@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./http.js";
 import type { Principal } from "./auth.js";
-import { validLearnerSubject } from "./learnerSubject.js";
+import { validLearnerStorageSubject } from "../src/academy-tenant-policy.js";
 
 /** Durable repository implementation is injected by the host; no in-memory production fallback. */
 export interface LmsStore {
@@ -36,9 +36,13 @@ function requireRole(ctx: LmsContext, allowed: LmsRole[]) {
   if (ctx.role === "staff" && !ctx.principal.roles.some(r => ["Portal.Admin", "Portal.Staff"].includes(r))) throw new HttpError(403, "Staff role must be assigned by Entra.");
 }
 function key(org: string, ...parts: string[]) { return [id(org), ...parts.map(id)].join(":"); }
+/** Preserve existing home keys while giving external learners a collision-free
+ * tenant-qualified suffix. Course and organization IDs cannot contain colons.
+ */
 function learnerKey(ctx: LmsContext, courseId: string) {
-  if (!validLearnerSubject(ctx.principal)) throw new HttpError(403, "Verified learner identity required.");
-  return key(ctx.organizationId, courseId) + ":" + ctx.principal.subject;
+  const { subject, tenantId } = ctx.principal;
+  if (!validLearnerStorageSubject(tenantId, subject)) throw new HttpError(403, "Invalid verified learner identity.");
+  return key(ctx.organizationId, courseId) + ":" + subject;
 }
 function requireCourseOrg(course: LmsCourse | null, org: string): asserts course is LmsCourse {
   if (!course || course.organizationId !== org) throw new HttpError(404, "Course not found.");

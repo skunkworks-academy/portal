@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SKUNKWORKS_AFRICA_TENANT_ID, SKUNKWORKS_DIGITAL_TENANT_ID } from "../src/academy-tenant-policy.js";
 import { HttpError } from "../api/http.js";
 import type { HttpRequest, HttpResponseInit } from "@azure/functions";
 const mocks = vi.hoisted(() => ({
@@ -65,31 +66,51 @@ describe("SCIM learner deprovisioning", () => {
   });
 });
 
-const partnerTenant = "aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa";
-const partnerPartition = "entra-" + partnerTenant;
-function configurePartner() {
-  vi.stubEnv("ACADEMY_PARTNER_LEARNER_TENANT_ID", partnerTenant);
-  vi.stubEnv("SCIM_ENABLED", "true");
-  vi.stubEnv("SCIM_PUBLIC_BASE_URL", "https://example.invalid/api/scim/v2");
-  vi.stubEnv("SCIM_TOKEN_SIGNING_KEY", Buffer.alloc(32, 1).toString("base64url"));
-  vi.stubEnv("SCIM_CLIENTS_JSON", JSON.stringify([{clientId:"partner",organizationId:partnerPartition,
-    entraTenantId:partnerTenant,enabled:true,secretHashes:[{salt:"a".repeat(32),hash:"b".repeat(128),expiresAt:"2099-01-01T00:00:00Z"}]}]));
-  vi.stubEnv("SCIM_ENFORCE_PROVISIONED_USERS", "false");
-  mocks.user.mockResolvedValue({tenantId:partnerTenant,subject:partnerTenant+":"+subject,directoryObjectId:subject,roles:[]});
-}
-describe("approved external partner private learner routes", () => {
-  const partnerNames = names.filter(name => name !== "careerApplicationsList");
-  it.each(partnerNames)("denies inactive partner on %s despite disabled global enforcement", async name => {
-    configurePartner();
-    mocks.list.mockResolvedValue([{...entry,organizationId:partnerPartition,active:false}]);
-    expect((await mocks.routes.get(name)!.handler(request)).status).toBe(403);
-    expect(mocks.list).toHaveBeenCalledWith("scimUsers",partnerPartition+":");
+describe("Africa directory-bound provisioning", () => {
+  const tenant = SKUNKWORKS_AFRICA_TENANT_ID;
+  const partition = "entra-" + tenant;
+  const privateRoutes = names.filter(name => name !== "careerApplicationsList");
+  beforeEach(() => {
+    vi.stubEnv("ENTRA_TENANT_ID", SKUNKWORKS_DIGITAL_TENANT_ID);
+    vi.stubEnv("SCIM_ENFORCE_PROVISIONED_USERS", "false");
+    vi.stubEnv("SCIM_ENFORCE_AFRICA_LEARNERS", "true");
+    vi.stubEnv("SCIM_ENABLED", "true");
+    vi.stubEnv("SCIM_PUBLIC_BASE_URL", "https://example.test/api/scim/v2");
+    vi.stubEnv("SCIM_TOKEN_SIGNING_KEY", Buffer.alloc(32, 1).toString("base64url"));
+    vi.stubEnv("SCIM_CLIENTS_JSON", JSON.stringify([{
+      clientId: "africa", organizationId: partition, entraTenantId: tenant, enabled: true,
+      secretHashes: [{ salt: "a".repeat(32), hash: "b".repeat(128), expiresAt: "2099-01-01T00:00:00Z" }]
+    }]));
+    mocks.user.mockResolvedValue({tenantId:tenant, subject:tenant + ":" + subject, directoryObjectId:subject, roles:[]});
+  });
+  it.each(privateRoutes)("rejects inactive and accepts active Africa provisioning on %s", async name => {
+    const route = mocks.routes.get(name)!;
+    mocks.list.mockResolvedValue([{...entry, organizationId:partition, active:false}]);
+    expect((await route.handler(request)).status).toBe(403);
+    expect(mocks.get).not.toHaveBeenCalled();
+    mocks.list.mockResolvedValue([{...entry, organizationId:partition}]);
+    expect((await route.handler(request)).status).toBe(200);
+    expect(mocks.list).toHaveBeenCalledWith("scimUsers", partition + ":");
+  });
+  it("keeps existing Africa access while both gates are disabled", async () => {
+    vi.stubEnv("SCIM_ENFORCE_AFRICA_LEARNERS", "false");
+    expect((await mocks.routes.get("learnerPreferencesGet")!.handler(request)).status).toBe(200);
+    expect(mocks.list).not.toHaveBeenCalled();
+  });
+  it("rejects a subject without verified oid, even when it resembles a GUID", async () => {
+    mocks.user.mockResolvedValue({tenantId:tenant, subject:tenant + ":" + subject, roles:[]});
+    expect((await mocks.routes.get("learnerPreferencesGet")!.handler(request)).status).toBe(403);
+    expect(mocks.list).not.toHaveBeenCalled();
+  });
+  it("rejects a reserved partition bound to the wrong tenant", async () => {
+    const clients = JSON.parse(process.env.SCIM_CLIENTS_JSON!);
+    clients[0].entraTenantId = SKUNKWORKS_DIGITAL_TENANT_ID;
+    vi.stubEnv("SCIM_CLIENTS_JSON", JSON.stringify(clients));
+    expect((await mocks.routes.get("learnerPreferencesGet")!.handler(request)).status).toBe(503);
     expect(mocks.get).not.toHaveBeenCalled();
   });
-  it.each(partnerNames)("allows provisioned partner on %s using namespaced learner storage", async name => {
-    configurePartner();
-    mocks.list.mockResolvedValue([{...entry,organizationId:partnerPartition,active:true}]);
-    expect((await mocks.routes.get(name)!.handler(request)).status).toBe(200);
-    expect(mocks.get.mock.calls[0][1]).toBe("academy:"+partnerTenant+":"+subject);
+  it("does not use a matching home record as Africa provisioning", async () => {
+    mocks.list.mockResolvedValue([entry]);
+    expect((await mocks.routes.get("learnerPreferencesGet")!.handler(request)).status).toBe(403);
   });
 });

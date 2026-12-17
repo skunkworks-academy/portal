@@ -43,6 +43,7 @@ export function validatePortalTokenClaims(payload: JWTPayload) {
   if (!objectId) throw new HttpError(401, "Microsoft user identity is missing.");
   return {
     tenantId,
+    directoryObjectId: typeof payload.oid === "string" && tenantIdPattern.test(payload.oid) ? payload.oid : undefined,
     // Preserve existing home-tenant SharePoint IDs; external identities are
     // namespaced so two tenants can never access each other's profile records.
     subject: tenantId === config.entraTenantId.toLowerCase()
@@ -56,7 +57,6 @@ export interface Principal {
   name: string;
   email: string;
   tenantId?: string;
-  /** Immutable Entra directory object ID, when present in a verified token. */
   directoryObjectId?: string;
   roles: string[];
 }
@@ -90,7 +90,7 @@ export async function requireUser(request: HttpRequest): Promise<Principal> {
     name: String(payload.name ?? ""),
     email: String(payload.preferred_username ?? payload.email ?? ""),
     tenantId: identity.tenantId,
-    ...(typeof payload.oid === "string" && tenantIdPattern.test(payload.oid) ? { directoryObjectId: payload.oid.toLowerCase() } : {}),
+    directoryObjectId: identity.directoryObjectId,
     // External tenants cannot assign themselves trusted Academy app roles.
     roles: identity.tenantId === config.entraTenantId.toLowerCase() ? roles : []
   };

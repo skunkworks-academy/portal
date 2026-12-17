@@ -33,6 +33,14 @@ on:
       - package.json
       - package-lock.json
       - tsconfig.api.json
+      - integration-contracts/tenant-connection-reader.mjs
+      - integration-contracts/tenant-connection-reader.d.mts
+      - integration-contracts/tenant-authority.mjs
+      - integration-contracts/tenant-scope.mjs
+      - integration-contracts/connection-store.mjs
+      - integration-contracts/connection-config.mjs
+      - integration-contracts/provider-registry.mjs
+      - scripts/verify-integration-api-build.mjs
       - src/jobs/model.ts
       - infra/**
       - scripts/bootstrap-azure-oidc.ps1
@@ -89,7 +97,6 @@ jobs:
       PORTAL_SHAREPOINT_SITE_PATH: ${{ vars.PORTAL_SHAREPOINT_SITE_PATH || '/sites/InstructorPortal' }}
       JOBS_DATAVERSE_URL: ${{ vars.JOBS_DATAVERSE_URL }}
       JOBS_DATAVERSE_TENANT_ID: ${{ vars.JOBS_DATAVERSE_TENANT_ID }}
-      ACADEMY_PARTNER_LEARNER_TENANT_ID: ${{ vars.ACADEMY_PARTNER_LEARNER_TENANT_ID }}
       JOBS_DATAVERSE_PREFIX: ${{ vars.JOBS_DATAVERSE_PREFIX }}
       JOBS_DATAVERSE_CLIENT_ID: ${{ vars.JOBS_DATAVERSE_CLIENT_ID }}
       JOBS_DATAVERSE_SECRET_URI: ${{ vars.JOBS_DATAVERSE_SECRET_URI }}
@@ -129,15 +136,11 @@ jobs:
             exit 1
           fi
 
-          if [[ -n "${ACADEMY_PARTNER_LEARNER_TENANT_ID:-}" ]] && [[ ! "${ACADEMY_PARTNER_LEARNER_TENANT_ID}" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
-            echo "ACADEMY_PARTNER_LEARNER_TENANT_ID must be a verified Entra directory UUID." >&2
-            exit 1
-          fi
           if [[ -n "${JOBS_DATAVERSE_TENANT_ID:-}" ]] && [[ ! "${JOBS_DATAVERSE_TENANT_ID}" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
             echo "JOBS_DATAVERSE_TENANT_ID must be a verified Entra Directory ID (UUID)." >&2
             exit 1
           fi
-          if [[ -n "${JOBS_DATAVERSE_URL:-}" && "${JOBS_DATAVERSE_URL}" != 'https://sw.crm14.dynamics.com' ]]; then
+          if [[ -n "${JOBS_DATAVERSE_URL:-}" && "${JOBS_DATAVERSE_URL%/}" != 'https://sw.crm14.dynamics.com' ]]; then
             echo "Refusing a Jobs Dataverse environment other than the dedicated South Africa origin." >&2
             exit 1
           fi
@@ -170,6 +173,9 @@ jobs:
             fi
             az account show --query '{subscription:id,tenant:tenantId,name:name}' -o json
 
+      - name: Verify Dataverse tenant independently of the Azure hosting subscription
+        run: node scripts/resolve-jobs-dataverse-tenant.mjs
+
       - name: Check recent Academy profile save outcomes
         continue-on-error: true
         shell: bash
@@ -200,11 +206,38 @@ jobs:
         with:
           inlineScript: |
             set -euo pipefail
+            # Preserve exact existing SCIM values (including Key Vault references),
+            # without printing them or putting them on the command line.
+            umask 077
+            snapshot_dir=$(mktemp -d)
+            trap 'rm -rf "$snapshot_dir"' EXIT
+            capture_scim() {
+              az functionapp config appsettings list --resource-group "$RESOURCE_GROUP_NAME" --name "$FUNCTION_APP_NAME" -o json \
+                | jq -e 'map(select(.name | IN("SCIM_ENABLED", "SCIM_PUBLIC_BASE_URL", "SCIM_TOKEN_SIGNING_KEY", "SCIM_CLIENTS_JSON", "SCIM_ENFORCE_PROVISIONED_USERS", "SCIM_ENFORCE_AFRICA_LEARNERS"))) | map({key: .name, value: .value}) | from_entries'
+            }
+            app_exists=false
+            group_exists=$(az group exists --name "$RESOURCE_GROUP_NAME" -o tsv)
+            if [[ "$group_exists" == "true" ]]; then
+              app_exists=$(az functionapp list --resource-group "$RESOURCE_GROUP_NAME" -o json \
+                | jq --arg name "$FUNCTION_APP_NAME" 'any(.[]; .name == $name)')
+            fi
+            if [[ "$app_exists" == "true" ]]; then
+              capture_scim > "$snapshot_dir/scim.json"
+            else
+              printf '%s\n' '{}' > "$snapshot_dir/scim.json"
+            fi
+            # Abort a deploy rather than overwrite an incomplete, activated gate.
+            jq -e '
+              if (.SCIM_ENABLED == "true" or .SCIM_ENFORCE_AFRICA_LEARNERS == "true" or .SCIM_ENFORCE_PROVISIONED_USERS == "true")
+              then .SCIM_ENABLED == "true" and ([.SCIM_PUBLIC_BASE_URL, .SCIM_TOKEN_SIGNING_KEY, .SCIM_CLIENTS_JSON] | all(type == "string" and length > 0))
+              else true end
+            ' "$snapshot_dir/scim.json" > /dev/null
+            jq '{preservedScimSettings: {value: .}}' "$snapshot_dir/scim.json" > "$snapshot_dir/parameters.json"
             az deployment sub create \
               --name portal-api-${{ github.run_number }} \
               --location "$LOCATION" \
               --template-file infra/main.bicep \
-              --parameters \
+              --parameters "@$snapshot_dir/parameters.json" \
                 location="$LOCATION" \
                 resourceGroupName="$RESOURCE_GROUP_NAME" \
                 functionAppName="$FUNCTION_APP_NAME" \
@@ -218,10 +251,15 @@ jobs:
                 sharePointSitePath="$PORTAL_SHAREPOINT_SITE_PATH" \
                 jobsDataverseUrl="${JOBS_DATAVERSE_URL:-https://sw.crm14.dynamics.com}" \
                 jobsDataverseTenantId="${JOBS_DATAVERSE_TENANT_ID:-}" \
-                academyPartnerLearnerTenantId="${ACADEMY_PARTNER_LEARNER_TENANT_ID:-}" \
                 jobsDataversePrefix="${JOBS_DATAVERSE_PREFIX:-}" \
                 jobsDataverseClientId="${JOBS_DATAVERSE_CLIENT_ID:-}" \
-                jobsDataverseSecretUri="${JOBS_DATAVERSE_SECRET_URI:-}"
+                jobsDataverseSecretUri="${JOBS_DATAVERSE_SECRET_URI:-}" \
+              --output none
+            capture_scim > "$snapshot_dir/actual.json"
+            if ! cmp -s <(jq -S . "$snapshot_dir/scim.json") <(jq -S . "$snapshot_dir/actual.json"); then
+              echo "::error::SCIM configuration changed during infrastructure deployment."
+              exit 1
+            fi
 
       - name: Restore protected API credential
         uses: azure/cli@v2

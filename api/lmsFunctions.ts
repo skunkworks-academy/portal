@@ -5,7 +5,7 @@ import { privateFailure as failure, privateJson as json, readJson, HttpError } f
 import { LmsService, type LmsContext, type LmsRole } from "./lmsDomain.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
 import { ownLearnerContext } from "./learnerCapability.js";
-import { academyLearnerMembership, requireAcademyLearnerProvisioning } from "./academyLearnerMembership.js";
+import { requireAcademyLearnerMembership, requireAcademyLearnerProvisioning } from "./academyLearnerMembership.js";
 
 const credential = new DefaultAzureCredential();
 function scopedStore() {
@@ -16,24 +16,23 @@ function scopedStore() {
   return new CosmosLmsStore(endpoint, database, container, async () =>
     (await credential.getToken("https://cosmos.azure.com/.default")).token);
 }
-async function context(request: HttpRequest) {
+async function context(request: HttpRequest): Promise<LmsContext> {
   const principal = await requireUser(request);
   const home = process.env.ENTRA_TENANT_ID ?? "338a8916-80d9-467c-a94a-7f61d04ef7d5";
-  const membership = academyLearnerMembership(principal, home, "LMS organization membership not provisioned.");
+  const membership = requireAcademyLearnerMembership(principal, home, "LMS organization membership not provisioned.");
   const organizationId = process.env.LMS_HOME_ORGANIZATION_ID;
   if (!organizationId) throw new HttpError(503, "LMS organization is not configured.");
   let role: LmsRole = "student";
-  if (membership.kind === "home" && hasPortalRole(principal, ["Portal.Staff", "Portal.Admin"])) role = "staff";
-  else if (membership.kind === "home" && hasPortalRole(principal, ["Portal.Instructor"])) role = "instructor";
-  const ctx: LmsContext = { principal, organizationId, role };
-  return { ctx, membership };
+  if (membership === "home" && hasPortalRole(principal, ["Portal.Staff", "Portal.Admin"])) role = "staff";
+  else if (membership === "home" && hasPortalRole(principal, ["Portal.Instructor"])) role = "instructor";
+  return { principal, organizationId, role };
 }
 async function handle(request: HttpRequest, fn: (lms: LmsService, ctx: LmsContext) => Promise<unknown>, purpose: "management" | "learner" = "management") {
   try {
-    const { ctx, membership } = await context(request);
+    const ctx = await context(request);
     const scoped = purpose === "learner" ? ownLearnerContext(ctx) : ctx;
     const store = scopedStore();
-    await requireAcademyLearnerProvisioning(store, ctx.organizationId, ctx.principal, membership);
+    await requireAcademyLearnerProvisioning(store, ctx.organizationId, ctx.principal, process.env.ENTRA_TENANT_ID ?? "338a8916-80d9-467c-a94a-7f61d04ef7d5");
     return json(request, await fn(new LmsService(store), scoped));
   }
   catch (error) { return failure(request, error); }

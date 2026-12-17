@@ -7,7 +7,7 @@ import { CosmosLmsStore } from "./lmsCosmosStore.js";
 
 export const contactTopics = ["training", "support", "business", "editorial", "privacy", "legal", "general"] as const;
 export type ContactRecord = { id: string; name: string; email: string; topic: string; message: string; createdAt: string; status: "new"; digest: string };
-const origins = new Set(["https://www.skunkworksacademy.com", "https://skunkworksacademy.com", "https://portal.skunkworksacademy.com"]);
+const origins = new Set(["https://www.skunkworksacademy.com", "https://skunkworksacademy.com", "https://portal.skunkworksacademy.com", "https://support.skunkworksacademy.com"]);
 const collection = "contact-enquiries-v1";
 const credential = new DefaultAzureCredential();
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");

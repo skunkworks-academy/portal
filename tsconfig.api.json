@@ -7,9 +7,18 @@
     "rootDir": ".",
     "outDir": "api-dist",
     "strict": true,
+    "allowJs": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["api/**/*.ts", "src/types.ts"]
+  "include": [
+    "api/**/*.ts", "src/types.ts",
+    "integration-contracts/tenant-connection-reader.mjs",
+    "integration-contracts/tenant-authority.mjs",
+    "integration-contracts/tenant-scope.mjs",
+    "integration-contracts/connection-store.mjs",
+    "integration-contracts/connection-config.mjs",
+    "integration-contracts/provider-registry.mjs"
+  ]
 }

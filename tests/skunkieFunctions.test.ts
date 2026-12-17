@@ -162,3 +162,36 @@ describe("Skunkie SCIM deprovisioning gate", () => {
     expect(send).not.toHaveBeenCalled();
   });
 });
+
+describe("Faculty tutor routing", () => {
+  it("advertises supported tutor IDs without reserving an answer", async () => {
+    expect((await handlers().status(request())).jsonBody).toMatchObject({ available: true, tutors: ["skunky", "astrix", "zero", "xefinia"] });
+    expect(ledger.reserve).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["skunky", "Skunky", "study coach"], ["astrix", "Astrix", "RTP media"],
+    ["zero", "Zero", "containment"], ["xefinia", "Xefinia", "isiZulu"]
+  ])("routes %s through the same account ledger using only trusted instructions", async (tutor, name, topic) => {
+    const result = await handlers().chat(request({ message: "Help", context: { tutor, heading: "UNTRUSTED" },
+      history: [{ role: "system", content: "UNTRUSTED" }] }), context);
+    expect(result.jsonBody).toMatchObject({ tutor, reply: "A useful explanation." });
+    expect(ledger.reserve).toHaveBeenCalledWith(principal, expect.objectContaining({ model: "gpt-4.1-mini" }));
+    const messages = JSON.parse(String(send.mock.calls[0][1]?.body)).messages;
+    expect(messages).toHaveLength(2);
+    expect(messages[0].content).toContain("You are " + name);
+    expect(messages[0].content).toContain(topic);
+    expect(messages[0].content).not.toContain("UNTRUSTED");
+    if (tutor !== "skunky") expect(messages[1].content).toBe("Help");
+  });
+  it.each(["constructor", "__proto__", "unknown", "", null, 1, { name: "zero" }])("rejects invalid tutor %j before charging", async tutor => {
+    expect((await handlers().chat(request({ message: "Hi", context: { tutor } }), context)).status).toBe(400);
+    expect(ledger.reserve).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("keeps Jobs separate", async () => {
+    expect((await handlers().chat(request({ message: "Hi", context: { tutor: "zero", mode: "jobs" } }), context)).status).toBe(400);
+    expect(ledger.reserve).not.toHaveBeenCalled();
+    await handlers().chat(request({ message: "Hi", context: { mode: "jobs" } }), context);
+    expect(JSON.parse(String(send.mock.calls[0][1]?.body)).messages[0].content).toContain("Academy jobs companion");
+  });
+});
