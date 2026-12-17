@@ -256,9 +256,8 @@ jobs:
                 jobsDataverseSecretUri="${JOBS_DATAVERSE_SECRET_URI:-}" \
               --output none
             capture_scim > "$snapshot_dir/actual.json"
-            jq -S . "$snapshot_dir/scim.json" > "$snapshot_dir/expected-normalized.json"
-            jq -S . "$snapshot_dir/actual.json" > "$snapshot_dir/actual-normalized.json"
-            if ! cmp -s "$snapshot_dir/expected-normalized.json" "$snapshot_dir/actual-normalized.json"; then
+            # Azure CLI container does not include cmp; compare the JSON objects directly.
+            if ! jq -e --slurpfile actual "$snapshot_dir/actual.json" '. == $actual[0]' "$snapshot_dir/scim.json" > /dev/null; then
               echo "::error::SCIM configuration changed during infrastructure deployment."
               exit 1
             fi

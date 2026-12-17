@@ -64,7 +64,7 @@ var effectiveAllowedOrigins = join(parsedAllowedOrigins, ',')
 var hostingPlanName = '${functionAppName}-plan'
 var appInsightsName = '${functionAppName}-insights'
 var workspaceName = '${functionAppName}-logs'
-var storageConnectionString = 'DefaultEndpointsProtocol=https;AccountName=${storage.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${storage.listKeys().keys[0].value}'
+var storageConnectionString = 'DefaultEndpointsProtocol=https;AccountName=${storage.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${listKeys(storage.id, storage.apiVersion).keys[0].value}'
 
 // Durable LMS data stays in the API region; no provisioned idle throughput.
 resource lmsAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
