@@ -337,3 +337,130 @@ describe("server-authoritative Skunky monthly allowance", () => {
     expect(sendButton().disabled).toBe(false);
   });
 });
+
+describe("faculty tutor links and switching", () => {
+  afterEach(() => history.replaceState({}, "", "/"));
+  function selectTutor(id: string) {
+    const menu = host.querySelector<HTMLSelectElement>('select[aria-label="Faculty tutor"]')!;
+    act(() => { menu.value = id; menu.dispatchEvent(new Event("change", { bubbles: true })); });
+  }
+  const ready = { available: true, tutors: ["skunky", "astrix", "zero", "xefinia"], budget: allowance() };
+  it("opens Astrix from the earlier link, waves once and sends the canonical tutor ID", async () => {
+    vi.useFakeTimers();
+    history.replaceState({}, "", "/?tutor=asterisk");
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) => new Response(JSON.stringify(
+      url.endsWith("/status") ? ready : { reply: "Check the dialplan.", tutor: "astrix", budget: allowance(0.9) })));
+    vi.stubGlobal("fetch", fetch);
+    await render(<SkunkieCompanion />);
+    expect(host.querySelector("#skunkie-title")?.textContent).toBe("Astrix");
+    const portrait = host.querySelector<HTMLImageElement>(".skunkie__astrix")!;
+    expect(portrait.getAttribute("src")).toBe("/assets/faculty/astrix-wave.gif");
+    act(() => { portrait.dispatchEvent(new Event("load")); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3200); });
+    expect(portrait.getAttribute("src")).toBe("/assets/faculty/astrix.webp");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    enter("Which extension rings?"); await submit();
+    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).context).toEqual({ tutor: "astrix" });
+    expect(host.textContent).toContain("Check the dialplan.");
+  });
+  it("keeps Astrix still when motion is reduced", async () => {
+    history.replaceState({}, "", "/?tutor=astrix");
+    document.documentElement.dataset.portalMotion = "reduce";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(ready))));
+    await render(<SkunkieCompanion />);
+    expect(host.querySelector(".skunkie__astrix")?.getAttribute("src")).toBe("/assets/faculty/astrix.webp");
+    expect(host.textContent).toContain("I’m Astrix.");
+  });
+  it("falls back to the Astrix portrait if the wave is unavailable", async () => {
+    history.replaceState({}, "", "/?tutor=astrix");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(ready))));
+    await render(<SkunkieCompanion />);
+    const portrait = host.querySelector<HTMLImageElement>(".skunkie__astrix")!;
+    act(() => { portrait.dispatchEvent(new Event("error")); });
+    expect(portrait.getAttribute("src")).toBe("/assets/faculty/astrix.webp");
+  });
+  it("opens only after onboarding, waits for Send and keeps drafts and history per tutor", async () => {
+    history.replaceState({}, "", "/?tutor=zero");
+    document.body.setAttribute("data-portal-onboarding", "");
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const id = init?.body && JSON.parse(String(init.body)).context.tutor;
+      return new Response(JSON.stringify(url.endsWith("/status") ? ready : { reply: "Answer for " + id, tutor: id, budget: allowance(0.8) }));
+    });
+    vi.stubGlobal("fetch", fetch);
+    await render(<SkunkieCompanion />);
+    expect(fetch).not.toHaveBeenCalled();
+    document.body.removeAttribute("data-portal-onboarding");
+    await act(async () => { window.dispatchEvent(new CustomEvent("skunkworksacademy:onboarding-state", { detail: { active: false } })); });
+    expect(host.querySelector("#skunkie-title")?.textContent).toBe("Zero");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toMatch(/status$/);
+    click("Triage the alert");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await submit(); enter("Private draft");
+    selectTutor("astrix");
+    expect(host.querySelector("textarea")?.value).toBe("");
+    expect(host.textContent).not.toContain("Answer for zero");
+    expect(host.textContent).toContain("US$0.80");
+    click("Trace a call"); await submit();
+    const second = JSON.parse(String(fetch.mock.calls[2][1]?.body));
+    expect(second.context).toEqual({ tutor: "astrix" });
+    expect(JSON.stringify(second.history)).not.toMatch(/Triage|Answer for zero|Private draft/);
+    selectTutor("zero");
+    expect(host.querySelector("textarea")?.value).toBe("Private draft");
+    expect(host.textContent).toContain("Answer for zero");
+    expect(host.textContent).not.toContain("Answer for astrix");
+  });
+  it.each(["tutor=unknown", "tutor=zero&tutor=astrix", "workspace=jobs&tutor=zero"])("ignores ambiguous or unrelated requests %s", async search => {
+    history.replaceState({}, "", "/?" + search);
+    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+    await render(<SkunkieCompanion />);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("keeps the tutor list when an early Skunky reply supersedes the opening budget", async () => {
+    history.replaceState({}, "", "/?tutor=skunky");
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/status")
+      ? new Promise<Response>(resolve => { finish = resolve; })
+      : Promise.resolve(new Response(JSON.stringify({ reply: "Welcome", budget: allowance(0.7) })))));
+    await render(<SkunkieCompanion />);
+    enter("Help me study"); await submit();
+    await act(async () => finish(new Response(JSON.stringify(ready))));
+    selectTutor("zero"); enter("Triage the alert");
+    expect(host.textContent).toContain("US$0.70");
+    expect(sendButton().disabled).toBe(false);
+    expect(host.querySelector(".skunkie__portrait")?.getAttribute("src")).toBe("/assets/faculty/zero.webp");
+  });
+  it("keeps the draft when the old service does not advertise specialists", async () => {
+    history.replaceState({}, "", "/?tutor=xefinia");
+    const fetch = vi.fn(async () => new Response('{"available":true}')); vi.stubGlobal("fetch", fetch);
+    await render(<SkunkieCompanion />);
+    enter("How do I greet a group?");
+    expect(sendButton().disabled).toBe(true);
+    await submit(); expect(fetch).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("textarea")?.value).toBe("How do I greet a group?");
+  });
+  it("uses distinct opt-in speech profiles, stops playback on switch and checks language support", async () => {
+    history.replaceState({}, "", "/?tutor=astrix");
+    const speak = vi.fn(); const cancel = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", class {});
+    vi.stubGlobal("speechSynthesis", { speak, cancel, getVoices: () => [{ lang: "en-GB", localService: true }, { lang: "en-ZA", localService: true }] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(ready))));
+    await render(<SkunkieCompanion />);
+    expect(speak).not.toHaveBeenCalled();
+    click("Hear Astrix");
+    expect(speak.mock.calls[0][0]).toMatchObject({ pitch: 0.97, rate: 1.04, lang: "en-ZA" });
+    selectTutor("zero"); expect(cancel).toHaveBeenCalled();
+    click("Hear Zero");
+    expect(speak.mock.calls[1][0]).toMatchObject({ pitch: 0.87, rate: 0.93, lang: "en-GB" });
+    selectTutor("xefinia");
+    const language = host.querySelector<HTMLSelectElement>(".skunkie__voice-controls select")!;
+    act(() => { language.value = "zu-ZA"; language.dispatchEvent(new Event("change", { bubbles: true })); });
+    act(() => host.querySelector<HTMLInputElement>(".skunkie__voice-controls input")!.click());
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ tutor: "xefinia", reply: "Sanibonani", budget: allowance(0.9) }))));
+    enter("Greet a group"); await submit();
+    expect(host.textContent).toContain("Sanibonani");
+    expect(host.textContent).toContain("no matching voice");
+    expect(speak).toHaveBeenCalledTimes(2);
+  });
+});

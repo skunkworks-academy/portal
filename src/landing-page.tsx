@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import "./landing-page.css";
+import { faculty, requestedTutor } from "./faculty";
 import { clearPublicReturn, publicReturnStorage } from "./public-return";
 
 type PortalLandingProps = {
@@ -16,6 +17,8 @@ type PortalLandingProps = {
 export function PortalLanding({ onSignIn, onRegister = onSignIn, startupNotice = "", jobs = false }: PortalLandingProps) {
   const [signInError, setSignInError] = useState("");
   const [redirecting, setRedirecting] = useState(false);
+  const tutorId = jobs ? undefined : requestedTutor();
+  const tutor = tutorId && faculty[tutorId];
   const signInInFlight = useRef(false);
 
   async function beginSignIn(mode: "signin" | "register") {
@@ -51,8 +54,8 @@ export function PortalLanding({ onSignIn, onRegister = onSignIn, startupNotice =
       <main className="academy-login-main" id="main" tabIndex={-1}>
         <div className="academy-login-stage">
           <div className="academy-login-intro">
-            <h1>{jobs ? "Academy Jobs" : "Academy portal"}</h1>
-            <p>{jobs ? "Track your applications, find vacancies and prepare with Skunkie." : "Access your courses, learning records and Academy profile."}</p>
+            <h1>{jobs ? "Academy Jobs" : tutor ? `Learn with ${tutor.name}` : "Academy portal"}</h1>
+            <p>{jobs ? "Track your applications, find vacancies and prepare with Skunkie." : tutor ? `${tutor.subject} · Sign in with a Student account to open your AI tutor. All four tutors share your monthly AI allowance.` : "Access your courses, learning records and Academy profile."}</p>
           </div>
 
           <section className="academy-login-card" aria-labelledby="academy-login-title">

@@ -6,10 +6,12 @@ import { isJobsPage, selectedPortalAccount, portalAccountKey } from "./jobs/acco
 import { careerExercises, careerGuideReply } from "./jobs/career-guide";
 import { PortalApiError } from "./api-error";
 import { learningErrorMessage } from "./learning-errors";
-import { SkunkieAvatar } from "./SkunkieAvatar";
+import { SkunkieAvatar, useSkunkieMotion } from "./SkunkieAvatar";
 import { readSkunkiePreferences, saveSkunkiePreferences } from "./skunkie-preferences";
 import { useSkunkieVoice } from "./useSkunkieVoice";
 import "./skunkie-companion.css";
+import { faculty, requestedTutor } from "./faculty";
+import { isTutorId, tutorIds, type TutorId } from "./faculty-ids";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type MonthlyAllowance = { currency: "USD"; limitUsd: 1; remainingUsd: number; resetsAt: string; exhausted: boolean };
@@ -28,12 +30,36 @@ function allowanceAmount(value: number) {
 function allowanceReset(value: string) {
   return `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Johannesburg" }).format(new Date(value))} SAST`;
 }
-const greeting: ChatMessage = { role: "assistant", content: "Hi, I’m Skunky. Ask me to explain a concept, quiz you, or help you work through a learning problem." };
+function greeting(id: TutorId): ChatMessage {
+  return { role: "assistant", content: faculty[id].greeting };
+}
 const productionApiBaseUrl = "https://api.skunkworksacademy.com/api";
 function apiBaseUrl() {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
   if (configured) return configured.replace(/\/$/, "");
   return ["localhost", "127.0.0.1"].includes(window.location.hostname) ? "/api" : productionApiBaseUrl;
+}
+
+function AstrixPortrait({ open }: { open: boolean }) {
+  const { reduced, visible } = useSkunkieMotion();
+  const [waving, setWaving] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { setWaving(open); }, [open]);
+  useEffect(() => {
+    if (!visible || reduced) setWaving(false);
+  }, [open, visible, reduced]);
+  const animate = open && visible && !reduced && waving;
+  useEffect(() => {
+    if (!animate) { setLoaded(false); return; }
+    if (!loaded) return;
+    // The supplied looping GIF has 20 frames of 160 ms each.
+    const timer = window.setTimeout(() => setWaving(false), 3200);
+    return () => window.clearTimeout(timer);
+  }, [animate, loaded]);
+  return <img className="skunkie-avatar skunkie__portrait skunkie__astrix" alt=""
+    src={animate ? "/assets/faculty/astrix-wave.gif" : faculty.astrix.portrait}
+    onLoad={animate ? () => setLoaded(true) : undefined}
+    onError={animate ? () => setWaving(false) : undefined} />;
 }
 
 export function SkunkieCompanion() {
@@ -54,7 +80,15 @@ export function SkunkieCompanion() {
 function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppressed: boolean }) {
   const { instance } = useMsal();
   const jobs = isJobsPage();
-  const companion = jobs ? "Skunkie" : "Skunky";
+  const [entry] = useState(requestedTutor);
+  const [language, setLanguage] = useState("en-ZA");
+  const [tutorId, setTutorId] = useState<TutorId>(entry ?? "skunky");
+  const tutor = faculty[tutorId];
+  const companion = jobs ? "Skunkie" : tutor.name;
+  const conversations = useRef<Partial<Record<TutorId, { input: string; messages: ChatMessage[] }>>>({});
+  const [supported, setSupported] = useState<TutorId[]>([]);
+  const specialist = !jobs && tutorId !== "skunky";
+  const waitingForTutor = specialist && !supported.includes(tutorId);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!jobs || suppressed) return;
@@ -75,7 +109,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   const [preferences, setPreferences] = useState(() => readSkunkiePreferences(portalAccountKey(account)));
   const preferenceRef = useRef(preferences); preferenceRef.current = preferences;
   const [serviceState, setServiceState] = useState<"unknown" | "configured" | "ready" | "unavailable">("unknown");
-  const [messages, setMessages] = useState<ChatMessage[]>([jobs ? { role: "assistant", content: "What would you like to work on? Choose a career exercise or write a question about your job search." } : greeting]);
+  const [messages, setMessages] = useState<ChatMessage[]>([jobs ? { role: "assistant", content: "What would you like to work on? Choose a career exercise or write a question about your job search." } : greeting(tutorId)]);
   const [guideMessages, setGuideMessages] = useState<ChatMessage[]>([{ role: "assistant", content: "What are you working on in your job search? Ask about vacancies, CVs, interviews, pay or following up." }]);
   const [useJobsAi, setUseJobsAi] = useState(false);
   const canUseJobsAi = (serviceState === "configured" || serviceState === "ready") && !allowance?.exhausted && statusReason !== "not_eligible";
@@ -88,8 +122,19 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   const requestRef = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const allowanceGeneration = useRef(0);
-  const voice = useSkunkieVoice(portalAccountKey(account), open && !suppressed, text => setInput(current => `${current}${current.trim() ? " " : ""}${text}`.slice(0, 4000)));
-  const pageContext = useMemo(() => jobs ? { mode: "jobs", title: "Academy Jobs", path: "/", heading: "Career workspace" } : ({ title: document.title, path: window.location.pathname, heading: document.querySelector("h1")?.textContent?.trim() || undefined }), [open, jobs]);
+  const voice = useSkunkieVoice(`${portalAccountKey(account)}:${tutorId}`, open && !suppressed, text => setInput(current => `${current}${current.trim() ? " " : ""}${text}`.slice(0, 4000)), jobs ? undefined : { ...tutor.voice, language: tutorId === "xefinia" ? language : undefined });
+  const pageContext = useMemo(() => jobs ? { mode: "jobs", title: "Academy Jobs", path: "/", heading: "Career workspace" } : specialist ? { tutor: tutorId } : ({ tutor: tutorId, title: document.title, path: window.location.pathname, heading: document.querySelector("h1")?.textContent?.trim() || undefined }), [open, jobs, specialist, tutorId]);
+
+  function changeTutor(id: string) {
+    if (jobs || busy || !isTutorId(id) || tutorId === id) return;
+    voice.stopAudio();
+    conversations.current[tutorId] = { input, messages };
+    const saved = conversations.current[id];
+    setTutorId(id);
+    setMessages(saved?.messages ?? [greeting(id)]);
+    setInput(saved?.input ?? "");
+    setChatError("");
+  }
 
   function cancelRequest() {
     if (requestRef.current) setAllowanceStale(true);
@@ -108,8 +153,11 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   useEffect(() => () => { generation.current++; requestRef.current?.abort(); }, []);
   useEffect(() => {
     if (suppressed) { cancelRequest(); setOpen(false); }
-    else setPreferences(readSkunkiePreferences(portalAccountKey(account)));
-  }, [suppressed, portalAccountKey(account)]);
+    else {
+      setPreferences(readSkunkiePreferences(portalAccountKey(account)));
+      if (entry && !document.body.hasAttribute("data-portal-onboarding")) setOpen(true);
+    }
+  }, [entry, suppressed, portalAccountKey(account)]);
   useEffect(() => {
     if (!open) return;
     closeRef.current?.focus({ preventScroll: true }); setWave(true);
@@ -131,15 +179,18 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
     let cancelled = false;
     const controller = new AbortController();
     const current = ++allowanceGeneration.current;
-    setStatusError(""); setCheckingAllowance(true);
+    setStatusError(""); setCheckingAllowance(true); setSupported([]);
     void (async () => {
       try {
         const token = await instance.acquireTokenSilent({ account, scopes: [apiScope] });
         if (cancelled) return;
         const response = await fetch(`${apiBaseUrl()}/skunkie/status`, { headers: { Authorization: `Bearer ${token.accessToken}` }, signal: controller.signal });
         if (!response.ok) throw new PortalApiError(response.status, "Service status request failed");
-        const result = await response.json() as { available?: boolean; budget?: unknown; reason?: StatusReason };
-        if (cancelled || current !== allowanceGeneration.current) return;
+        const result = await response.json() as { available?: boolean; budget?: unknown; tutors?: unknown; reason?: StatusReason };
+        if (cancelled) return;
+        // A reply can supersede this budget without superseding the API's tutor list.
+        setSupported(Array.isArray(result.tutors) ? result.tutors.filter(isTutorId) : []);
+        if (current !== allowanceGeneration.current) return;
         const budget = monthlyAllowance(result.budget);
         const reason = ["not_eligible", "monthly_limit", "budget_unavailable"].includes(result.reason || "") ? result.reason! : null;
         setStatusReason(reason);
@@ -169,7 +220,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   async function send(event: FormEvent) {
     event.preventDefault();
     const message = input.trim();
-    if (!message || busy) return;
+    if (!message || busy || waitingForTutor) return;
     if (guided) { guide(message); setInput(""); return; }
     if (allowance?.exhausted || statusReason === "not_eligible") return;
     // A delayed opening-status response must not replace the budget returned by this chat.
@@ -191,7 +242,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
         body: JSON.stringify({ message, history: messages.slice(-8), context: pageContext })
       });
       if (current !== generation.current) return;
-      const body = await response.json().catch(() => null) as { reply?: unknown; code?: unknown; budget?: unknown } | null;
+      const body = await response.json().catch(() => null) as { reply?: unknown; tutor?: unknown; code?: unknown; budget?: unknown } | null;
       if (current !== generation.current) return;
       const budget = monthlyAllowance(body?.budget);
       if (!response.ok) {
@@ -205,6 +256,11 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
         setChatError(reason); return;
       }
       if (typeof body?.reply !== "string" || !body.reply.trim()) throw new Error("Empty learning service response");
+      if (specialist && body.tutor !== tutorId) {
+        setSupported([]); setAllowanceStale(true);
+        setChatError("The service could not confirm this tutor. Check your allowance before trying again.");
+        return;
+      }
       const reply = body.reply;
       if (budget) { setAllowance(budget); setAllowanceStale(false); }
       else setAllowanceStale(true);
@@ -227,7 +283,10 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   if (suppressed || (jobs && !open)) return null;
   return <aside className={`skunkie ${open ? "skunkie--open" : ""} ${preferences.showAvatar ? "" : "skunkie--chat-only"}`} aria-label={companion + " AI learning companion"}>
     {open && <section id="skunkie-panel" className="skunkie__panel" role="dialog" aria-modal="false" aria-labelledby="skunkie-title">
-      <header className="skunkie__header"><div><strong id="skunkie-title">{companion}</strong><span>{jobs ? "Jobs companion" : "Learning companion"}</span></div>
+      <header className="skunkie__header"><div><strong id="skunkie-title">{companion}</strong><span>{jobs ? "Jobs companion" : tutor.subject}</span></div>
+        {!jobs && <select className="skunkie__tutor" aria-label="Faculty tutor" value={tutorId} disabled={busy} onChange={event => changeTutor(event.target.value)}>
+          {tutorIds.map(id => <option key={id} value={id}>{faculty[id].name}</option>)}
+        </select>}
         <button type="button" ref={closeRef} onClick={close} aria-label={"Close " + companion}>×</button></header>
       <div className="skunkie__messages" ref={logRef} role="log" aria-live="polite" aria-relevant="additions text">
         {visibleMessages.map((item, index) => <div key={`${item.role}-${index}`} className={`skunkie__message skunkie__message--${item.role}`}>{item.content}</div>)}
@@ -236,11 +295,13 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
       {chatError && <div className="skunkie__error" role="alert"><p>{chatError}</p><button type="button" onClick={() => setChatError("")}>Dismiss</button></div>}
       {serviceState === "unavailable" && !chatError && !statusError && statusReason !== "not_eligible" && <p className="skunkie__service-notice" role="status">The learning service is currently unavailable. Your question will be retained if sending fails.</p>}
       {statusError && !chatError && !guided && <p className="skunkie__service-notice" role="status">{statusError}</p>}
+      {waitingForTutor && !checkingAllowance && !allowance?.exhausted && !statusReason && !statusError && !chatError && serviceState !== "unavailable" &&
+        <p className="skunkie__service-notice" role="status">{companion} is unavailable. Choose Skunky or check your allowance again later.</p>}
       <div id="skunkie-allowance" className="skunkie__allowance" aria-label="Monthly AI allowance">
         <div role="status" aria-live="polite">
-          {statusReason === "not_eligible" ? <p>{jobs ? "Guided career exercises are available. AI chat uses the Academy student allowance." : "Skunky’s monthly AI allowance is available to Student accounts. This account is not eligible."}</p> : allowance ? <>
+          {statusReason === "not_eligible" ? <p>{jobs ? "Guided career exercises are available. AI chat uses the Academy student allowance." : "The monthly AI allowance is available to Student accounts. This account is not eligible."}</p> : allowance ? <>
             <p><strong>{allowanceStale ? "Last confirmed allowance" : "Monthly AI allowance"}:</strong> {allowanceAmount(allowance.remainingUsd)} of US$1.00 available.</p>
-            <p>Available allowance excludes pending reply reservations. Resets <time dateTime={allowance.resetsAt}>{allowanceReset(allowance.resetsAt)}</time>.</p>
+            <p>{!jobs && "Shared by all tutors. "}Available allowance excludes pending reply reservations. Resets <time dateTime={allowance.resetsAt}>{allowanceReset(allowance.resetsAt)}</time>.</p>
             {allowance.exhausted && <p>You cannot start another reply under this month’s allowance. You can keep editing your question.</p>}
           </> : <p>Monthly AI allowance: {checkingAllowance ? "checking…" : "not currently available."}</p>}
         </div>
@@ -249,25 +310,34 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
       {jobs && (canUseJobsAi || useJobsAi) && <div className="skunkie__quick-actions"><button type="button" disabled={busy} onClick={() => {
         setUseJobsAi(!useJobsAi); setInput(""); setChatError(""); voice.stopAudio();
       }}>{guided ? "Switch to Azure AI chat" : "Switch to the career guide"}</button></div>}
-      <p id="skunkie-processing" className="skunkie__notice">{guided ? "Career guide. Your typed questions stay in this browser. Choose an exercise or ask a question below." : "When you send, Azure AI processes your message, recent chat history and page context globally. Microphone input is a separate browser feature."}</p>
+      <p id="skunkie-processing" className="skunkie__notice">{guided ? "Career guide. Your typed questions stay in this browser. Choose an exercise or ask a question below." : specialist ? "When you send, Azure AI processes your message, tutor choice and recent chat with this tutor globally. Microphone input is a separate browser feature." : "When you send, Azure AI processes your message, recent chat history and page context globally. Microphone input is a separate browser feature."}</p>
       {guided && <div className="skunkie__quick-actions" aria-label="Guided career exercises">{Object.keys(careerExercises).map(label =>
         <button type="button" key={label} disabled={busy} onClick={() => guide(label)}>{label}</button>)}</div>}
-      {!jobs && <div className="skunkie__quick-actions" aria-label="Suggested prompts">{["Explain this page", "Quiz me", "Give me a hint"].map(prompt => <button key={prompt} type="button" onClick={() => setInput(prompt)}>{prompt}</button>)}</div>}
+      {!jobs && <div className="skunkie__quick-actions" aria-label="Suggested prompts">{tutor.prompts.map(prompt => <button key={prompt} type="button" onClick={() => setInput(prompt)}>{prompt}</button>)}</div>}
       <form className="skunkie__form" onSubmit={event => void send(event)}><label htmlFor="skunkie-input" className="sr-only">Ask {companion}</label>
         <textarea id="skunkie-input" value={input} onChange={event => setInput(event.target.value)} aria-describedby="skunkie-allowance skunkie-processing" maxLength={4000} rows={2} placeholder={"Ask " + companion + "…"} />
-        <button type="submit" disabled={busy || !input.trim() || (!guided && (allowance?.exhausted || statusReason === "not_eligible"))}>Send</button></form>
+        <button type="submit" disabled={busy || waitingForTutor || !input.trim() || (!guided && (allowance?.exhausted || statusReason === "not_eligible"))}>Send</button></form>
       <div className="skunkie__voice-controls">
+        {tutorId === "xefinia" && (voice.canSpeak || voice.canListen) && <label>Speech language
+          <select className="skunkie__tutor" value={language} disabled={busy} onChange={event => { voice.stopAudio(); setLanguage(event.target.value); }}>
+            <option value="en-ZA">English</option><option value="zu-ZA">isiZulu</option><option value="af-ZA">Afrikaans</option>
+            <option value="xh-ZA">isiXhosa</option><option value="fr-FR">Français</option><option value="pt-PT">Português</option>
+          </select>
+        </label>}
         {voice.canListen ? <button type="button" onClick={voice.starting || voice.listening ? voice.stopListening : voice.startListening} disabled={busy}>{voice.starting ? "Cancel microphone startup" : voice.listening ? "Stop microphone" : "Use microphone"}</button> : <span>{voice.unavailableReason}</span>}
         {voice.canSpeak && <label><input type="checkbox" checked={preferences.readReplies} onChange={event => changePreference({ readReplies: event.target.checked })} /> Read replies aloud</label>}
+        {!jobs && voice.canSpeak && !voice.speaking && !voice.listening && !voice.starting && <button type="button" disabled={busy} onClick={() => voice.speak(tutor.greeting, "en-ZA")}>Hear {companion}’s introduction</button>}
         {voice.speaking && <button type="button" onClick={voice.stopAudio}>Stop reading</button>}
       </div>
       {voice.starting && <p role="status" className="skunkie__notice">Starting microphone… Check your browser for a permission prompt. You can cancel while it starts.</p>}
       <p className="skunkie__notice">{voice.listening ? "Listening. Your words fill the message box; review them before sending. " : ""}Voice is provided by your browser and may use its online speech service. The microphone starts only when you choose it.</p>
       {(voice.notice || preferenceNotice) && <p role="status" className="skunkie__notice">{voice.notice || preferenceNotice}</p>}
-      <div className="skunkie__preferences"><button type="button" onClick={() => changePreference({ showAvatar: !preferences.showAvatar })}>{preferences.showAvatar ? "Hide avatar · chat only" : "Show Skunky avatar"}</button><small>AI can make mistakes. Verify important information.</small></div>
+      <div className="skunkie__preferences"><button type="button" onClick={() => changePreference({ showAvatar: !preferences.showAvatar })}>{preferences.showAvatar ? "Hide avatar · chat only" : `Show ${companion} avatar`}</button><small>AI can make mistakes. Verify important information.</small></div>
     </section>}
     <button type="button" className="skunkie__launcher" ref={launcherRef} onClick={() => open ? close() : setOpen(true)} aria-expanded={open} aria-controls="skunkie-panel" aria-label={(open ? "Close " : "Open ") + companion + " AI learning companion"}>
-      {preferences.showAvatar && <SkunkieAvatar activity={activity} />}
+      {preferences.showAvatar && (!specialist ? <SkunkieAvatar activity={activity} /> :
+        tutorId === "astrix" ? <AstrixPortrait open={open} /> :
+        <img className="skunkie-avatar skunkie__portrait" alt="" src={tutor.portrait} />)}
       <span className={`skunkie__status skunkie__status--${serviceState}`} aria-hidden="true" />
       <span className="skunkie__label">{voice.listening ? "Listening…" : voice.speaking ? "Speaking…" : busy ? "Thinking…" : open ? companion : "Ask " + companion}</span>
     </button>
