@@ -35,7 +35,8 @@ function recognitionError(code: string) {
 }
 
 /** Browser voice input and read-aloud. Never starts a microphone or sends a draft automatically. */
-export function useSkunkieVoice(scope: string, active: boolean, onTranscript: (text: string) => void) {
+export function useSkunkieVoice(scope: string, active: boolean, onTranscript: (text: string) => void,
+  profile?: { slot: number; pitch: number; rate: number; language?: string }) {
   const [starting, setStarting] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -79,7 +80,7 @@ export function useSkunkieVoice(scope: string, active: boolean, onTranscript: (t
     let session: Recognition;
     try { session = new constructor(); } catch { setNotice("This browser could not initialise speech recognition. You can still type your message."); return; }
     recognition.current = session;
-    session.lang = recognitionLanguage();
+    session.lang = profile?.language ?? recognitionLanguage();
     session.continuous = false; session.interimResults = false;
     let started = false; let receivedText = false; let stopping = false;
     const clearDeadline = () => { if (deadline.current !== null) { clearTimeout(deadline.current); deadline.current = null; } };
@@ -118,16 +119,44 @@ export function useSkunkieVoice(scope: string, active: boolean, onTranscript: (t
     };
   }
   function stopListening() { stopSession.current?.(); }
-  function speak(text: string) {
+  function speak(text: string, language = profile?.language ?? "en-ZA") {
     if (!active || !canSpeak || document.hidden || !text.trim()) return;
     stopAudio();
     const current = generation.current;
-    const speech = new SpeechSynthesisUtterance(text);
-    utterance.current = speech;
-    speech.onstart = () => { if (current === generation.current) setSpeaking(true); };
-    const finish = () => { if (current === generation.current) { setSpeaking(false); utterance.current = null; } };
-    speech.onend = finish; speech.onerror = finish;
-    window.speechSynthesis.speak(speech);
+    setNotice("");
+    try {
+      const speech = new SpeechSynthesisUtterance(text);
+      if (profile) {
+        speech.pitch = profile.pitch;
+        speech.rate = profile.rate;
+        // Browsers can report an empty list until voices finish loading.
+        speech.lang = language;
+        const available = window.speechSynthesis.getVoices?.() ?? [];
+        const voices = available.filter(v => v.lang.toLowerCase().split(/[-_]/)[0] === language.split("-")[0]);
+        if (!voices.length && available.length) {
+          setNotice("This device has no matching voice for that language. You can still read the text.");
+          return;
+        }
+        const local = voices.filter(v => v.localService);
+        const pool = local.length ? local : voices;
+        if (pool.length) {
+          speech.voice = pool[profile.slot % pool.length];
+          speech.lang = speech.voice.lang;
+        }
+      }
+      utterance.current = speech;
+      speech.onstart = () => { if (current === generation.current) setSpeaking(true); };
+      const finish = () => { if (current === generation.current) { setSpeaking(false); utterance.current = null; } };
+      speech.onend = finish;
+      speech.onerror = () => {
+        if (current === generation.current) setNotice("This browser could not read the text aloud.");
+        finish();
+      };
+      window.speechSynthesis.speak(speech);
+    } catch {
+      utterance.current = null;
+      setSpeaking(false); setNotice("This browser could not read the text aloud.");
+    }
   }
   return { starting, listening, speaking, notice, unavailableReason, canListen: !unavailableReason, canSpeak, startListening, stopListening, speak, stopAudio };
 }

@@ -337,3 +337,73 @@ describe("server-authoritative Skunky monthly allowance", () => {
     expect(sendButton().disabled).toBe(false);
   });
 });
+
+describe("faculty tutor links and switching", () => {
+  afterEach(() => history.replaceState({}, "", "/"));
+  function selectTutor(id: string) {
+    const menu = host.querySelector<HTMLSelectElement>('select[aria-label="Faculty tutor"]')!;
+    act(() => { menu.value = id; menu.dispatchEvent(new Event("change", { bubbles: true })); });
+  }
+  const ready = { available: true, tutors: ["skunky", "asterisk", "zero", "xefinia"], budget: allowance() };
+  it("opens only after onboarding, waits for Send and keeps drafts and history per tutor", async () => {
+    history.replaceState({}, "", "/?tutor=zero");
+    document.body.setAttribute("data-portal-onboarding", "");
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const id = init?.body && JSON.parse(String(init.body)).context.tutor;
+      return new Response(JSON.stringify(url.endsWith("/status") ? ready : { reply: "Answer for " + id, tutor: id, budget: allowance(0.8) }));
+    });
+    vi.stubGlobal("fetch", fetch);
+    await render(<SkunkieCompanion />);
+    expect(fetch).not.toHaveBeenCalled();
+    document.body.removeAttribute("data-portal-onboarding");
+    await act(async () => { window.dispatchEvent(new CustomEvent("skunkworksacademy:onboarding-state", { detail: { active: false } })); });
+    expect(host.querySelector("#skunkie-title")?.textContent).toBe("Zero");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toMatch(/status$/);
+    click("Triage the alert");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await submit(); enter("Private draft");
+    selectTutor("asterisk");
+    expect(host.querySelector("textarea")?.value).toBe("");
+    expect(host.textContent).not.toContain("Answer for zero");
+    expect(host.textContent).toContain("US$0.80");
+    click("Trace a call"); await submit();
+    const second = JSON.parse(String(fetch.mock.calls[2][1]?.body));
+    expect(second.context).toEqual({ tutor: "asterisk" });
+    expect(JSON.stringify(second.history)).not.toMatch(/Triage|Answer for zero|Private draft/);
+    selectTutor("zero");
+    expect(host.querySelector("textarea")?.value).toBe("Private draft");
+    expect(host.textContent).toContain("Answer for zero");
+    expect(host.textContent).not.toContain("Answer for asterisk");
+  });
+  it.each(["tutor=unknown", "tutor=zero&tutor=asterisk", "workspace=jobs&tutor=zero"])("ignores ambiguous or unrelated requests %s", async search => {
+    history.replaceState({}, "", "/?" + search);
+    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+    await render(<SkunkieCompanion />);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("keeps the draft when the old service does not advertise specialists", async () => {
+    history.replaceState({}, "", "/?tutor=xefinia");
+    const fetch = vi.fn(async () => new Response('{"available":true}')); vi.stubGlobal("fetch", fetch);
+    await render(<SkunkieCompanion />);
+    enter("How do I greet a group?");
+    expect(sendButton().disabled).toBe(true);
+    await submit(); expect(fetch).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("textarea")?.value).toBe("How do I greet a group?");
+  });
+  it("uses distinct opt-in speech profiles, stops playback on switch and checks language support", async () => {
+    history.replaceState({}, "", "/?tutor=asterisk");
+    const speak = vi.fn(); const cancel = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", class {});
+    vi.stubGlobal("speechSynthesis", { speak, cancel, getVoices: () => [{ lang: "en-GB", localService: true }, { lang: "en-ZA", localService: true }] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(ready))));
+    await render(<SkunkieCompanion />);
+    expect(speak).not.toHaveBeenCalled();
+    click("Hear Asterisk");
+    expect(speak.mock.calls[0][0]).toMatchObject({ pitch: 0.97, rate: 1.04, lang: "en-ZA" });
+    selectTutor("zero"); expect(cancel).toHaveBeenCalled();
+    click("Hear Zero");
+    expect(speak.mock.calls[1][0]).toMatchObject({ pitch: 0.87, rate: 0.93, lang: "en-GB" });
+  });
+});
