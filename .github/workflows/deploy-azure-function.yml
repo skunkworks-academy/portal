@@ -256,7 +256,9 @@ jobs:
                 jobsDataverseSecretUri="${JOBS_DATAVERSE_SECRET_URI:-}" \
               --output none
             capture_scim > "$snapshot_dir/actual.json"
-            if ! cmp -s <(jq -S . "$snapshot_dir/scim.json") <(jq -S . "$snapshot_dir/actual.json"); then
+            jq -S . "$snapshot_dir/scim.json" > "$snapshot_dir/expected-normalized.json"
+            jq -S . "$snapshot_dir/actual.json" > "$snapshot_dir/actual-normalized.json"
+            if ! cmp -s "$snapshot_dir/expected-normalized.json" "$snapshot_dir/actual-normalized.json"; then
               echo "::error::SCIM configuration changed during infrastructure deployment."
               exit 1
             fi
