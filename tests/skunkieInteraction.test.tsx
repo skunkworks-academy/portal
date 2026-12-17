@@ -383,6 +383,20 @@ describe("faculty tutor links and switching", () => {
     expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
+  it("keeps the tutor list when an early Skunky reply supersedes the opening budget", async () => {
+    history.replaceState({}, "", "/?tutor=skunky");
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/status")
+      ? new Promise<Response>(resolve => { finish = resolve; })
+      : Promise.resolve(new Response(JSON.stringify({ reply: "Welcome", budget: allowance(0.7) })))));
+    await render(<SkunkieCompanion />);
+    enter("Help me study"); await submit();
+    await act(async () => finish(new Response(JSON.stringify(ready))));
+    selectTutor("zero"); enter("Triage the alert");
+    expect(host.textContent).toContain("US$0.70");
+    expect(sendButton().disabled).toBe(false);
+    expect(host.querySelector(".skunkie__portrait")?.getAttribute("src")).toBe("/assets/faculty/zero.webp");
+  });
   it("keeps the draft when the old service does not advertise specialists", async () => {
     history.replaceState({}, "", "/?tutor=xefinia");
     const fetch = vi.fn(async () => new Response('{"available":true}')); vi.stubGlobal("fetch", fetch);
@@ -405,5 +419,14 @@ describe("faculty tutor links and switching", () => {
     selectTutor("zero"); expect(cancel).toHaveBeenCalled();
     click("Hear Zero");
     expect(speak.mock.calls[1][0]).toMatchObject({ pitch: 0.87, rate: 0.93, lang: "en-GB" });
+    selectTutor("xefinia");
+    const language = host.querySelector<HTMLSelectElement>(".skunkie__voice-controls select")!;
+    act(() => { language.value = "zu-ZA"; language.dispatchEvent(new Event("change", { bubbles: true })); });
+    act(() => host.querySelector<HTMLInputElement>(".skunkie__voice-controls input")!.click());
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ tutor: "xefinia", reply: "Sanibonani", budget: allowance(0.9) }))));
+    enter("Greet a group"); await submit();
+    expect(host.textContent).toContain("Sanibonani");
+    expect(host.textContent).toContain("no matching voice");
+    expect(speak).toHaveBeenCalledTimes(2);
   });
 });

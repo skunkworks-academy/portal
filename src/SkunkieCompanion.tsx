@@ -165,8 +165,10 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
         const response = await fetch(`${apiBaseUrl()}/skunkie/status`, { headers: { Authorization: `Bearer ${token.accessToken}` }, signal: controller.signal });
         if (!response.ok) throw new PortalApiError(response.status, "Service status request failed");
         const result = await response.json() as { available?: boolean; budget?: unknown; tutors?: unknown; reason?: StatusReason };
-        if (cancelled || current !== allowanceGeneration.current) return;
-        setSupported(result.available === true && Array.isArray(result.tutors) ? result.tutors.filter(isTutorId) : []);
+        if (cancelled) return;
+        // A reply can supersede this budget without superseding the API's tutor list.
+        setSupported(Array.isArray(result.tutors) ? result.tutors.filter(isTutorId) : []);
+        if (current !== allowanceGeneration.current) return;
         const budget = monthlyAllowance(result.budget);
         const reason = ["not_eligible", "monthly_limit", "budget_unavailable"].includes(result.reason || "") ? result.reason! : null;
         setStatusReason(reason);
@@ -311,7 +313,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
       <div className="skunkie__preferences"><button type="button" onClick={() => changePreference({ showAvatar: !preferences.showAvatar })}>{preferences.showAvatar ? "Hide avatar · chat only" : `Show ${companion} avatar`}</button><small>AI can make mistakes. Verify important information.</small></div>
     </section>}
     <button type="button" className="skunkie__launcher" ref={launcherRef} onClick={() => open ? close() : setOpen(true)} aria-expanded={open} aria-controls="skunkie-panel" aria-label={(open ? "Close " : "Open ") + companion + " AI learning companion"}>
-      {preferences.showAvatar && (specialist ? <img className="skunkie-avatar skunkie__portrait" alt="" src={`/assets/faculty/${tutorId}.webp`} /> : <SkunkieAvatar activity={activity} />)}
+      {preferences.showAvatar && (specialist ? <img className="skunkie-avatar skunkie__portrait" alt="" src={tutor.portrait} /> : <SkunkieAvatar activity={activity} />)}
       <span className={`skunkie__status skunkie__status--${serviceState}`} aria-hidden="true" />
       <span className="skunkie__label">{voice.listening ? "Listening…" : voice.speaking ? "Speaking…" : busy ? "Thinking…" : open ? companion : "Ask " + companion}</span>
     </button>
