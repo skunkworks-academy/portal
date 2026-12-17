@@ -27,3 +27,5 @@ html[data-theme=dark] .skunkie,html[data-swa-theme=dark] .skunkie{--sk-bg:#15223
 .skunkie .skunkie__tutor{font:inherit;font-size:16px;min-height:44px;width:auto;max-width:100%;margin-left:auto;padding:4px 8px;background:var(--sk-soft);color:var(--sk-text);border:1px solid var(--sk-line);border-radius:8px}
 .skunkie .skunkie__tutor:focus-visible{outline:3px solid #1684ad;outline-offset:2px}
 .skunkie__launcher .skunkie__portrait{object-fit:contain;aspect-ratio:1;max-width:100%}
+.skunkie__launcher .skunkie__astrix{width:100%;height:auto;border-radius:50%;background:radial-gradient(#ffe2bd,#ffba8e)}
+@media(max-height:520px){.skunkie__launcher .skunkie__astrix{max-width:80px}}

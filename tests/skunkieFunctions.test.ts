@@ -165,11 +165,11 @@ describe("Skunkie SCIM deprovisioning gate", () => {
 
 describe("Faculty tutor routing", () => {
   it("advertises supported tutor IDs without reserving an answer", async () => {
-    expect((await handlers().status(request())).jsonBody).toMatchObject({ available: true, tutors: ["skunky", "asterisk", "zero", "xefinia"] });
+    expect((await handlers().status(request())).jsonBody).toMatchObject({ available: true, tutors: ["skunky", "astrix", "zero", "xefinia"] });
     expect(ledger.reserve).not.toHaveBeenCalled();
   });
   it.each([
-    ["skunky", "Skunky", "study coach"], ["asterisk", "Asterisk", "RTP media"],
+    ["skunky", "Skunky", "study coach"], ["astrix", "Astrix", "RTP media"],
     ["zero", "Zero", "containment"], ["xefinia", "Xefinia", "isiZulu"]
   ])("routes %s through the same account ledger using only trusted instructions", async (tutor, name, topic) => {
     const result = await handlers().chat(request({ message: "Help", context: { tutor, heading: "UNTRUSTED" },

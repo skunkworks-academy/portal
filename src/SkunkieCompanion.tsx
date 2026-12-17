@@ -6,7 +6,7 @@ import { isJobsPage, selectedPortalAccount, portalAccountKey } from "./jobs/acco
 import { careerExercises, careerGuideReply } from "./jobs/career-guide";
 import { PortalApiError } from "./api-error";
 import { learningErrorMessage } from "./learning-errors";
-import { SkunkieAvatar } from "./SkunkieAvatar";
+import { SkunkieAvatar, useSkunkieMotion } from "./SkunkieAvatar";
 import { readSkunkiePreferences, saveSkunkiePreferences } from "./skunkie-preferences";
 import { useSkunkieVoice } from "./useSkunkieVoice";
 import "./skunkie-companion.css";
@@ -38,6 +38,28 @@ function apiBaseUrl() {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
   if (configured) return configured.replace(/\/$/, "");
   return ["localhost", "127.0.0.1"].includes(window.location.hostname) ? "/api" : productionApiBaseUrl;
+}
+
+function AstrixPortrait({ open }: { open: boolean }) {
+  const { reduced, visible } = useSkunkieMotion();
+  const [waving, setWaving] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { setWaving(open); }, [open]);
+  useEffect(() => {
+    if (!visible || reduced) setWaving(false);
+  }, [open, visible, reduced]);
+  const animate = open && visible && !reduced && waving;
+  useEffect(() => {
+    if (!animate) { setLoaded(false); return; }
+    if (!loaded) return;
+    // The supplied looping GIF has 20 frames of 160 ms each.
+    const timer = window.setTimeout(() => setWaving(false), 3200);
+    return () => window.clearTimeout(timer);
+  }, [animate, loaded]);
+  return <img className="skunkie-avatar skunkie__portrait skunkie__astrix" alt=""
+    src={animate ? "/assets/faculty/astrix-wave.gif" : faculty.astrix.portrait}
+    onLoad={animate ? () => setLoaded(true) : undefined}
+    onError={animate ? () => setWaving(false) : undefined} />;
 }
 
 export function SkunkieCompanion() {
@@ -313,7 +335,9 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
       <div className="skunkie__preferences"><button type="button" onClick={() => changePreference({ showAvatar: !preferences.showAvatar })}>{preferences.showAvatar ? "Hide avatar · chat only" : `Show ${companion} avatar`}</button><small>AI can make mistakes. Verify important information.</small></div>
     </section>}
     <button type="button" className="skunkie__launcher" ref={launcherRef} onClick={() => open ? close() : setOpen(true)} aria-expanded={open} aria-controls="skunkie-panel" aria-label={(open ? "Close " : "Open ") + companion + " AI learning companion"}>
-      {preferences.showAvatar && (specialist ? <img className="skunkie-avatar skunkie__portrait" alt="" src={tutor.portrait} /> : <SkunkieAvatar activity={activity} />)}
+      {preferences.showAvatar && (!specialist ? <SkunkieAvatar activity={activity} /> :
+        tutorId === "astrix" ? <AstrixPortrait open={open} /> :
+        <img className="skunkie-avatar skunkie__portrait" alt="" src={tutor.portrait} />)}
       <span className={`skunkie__status skunkie__status--${serviceState}`} aria-hidden="true" />
       <span className="skunkie__label">{voice.listening ? "Listening…" : voice.speaking ? "Speaking…" : busy ? "Thinking…" : open ? companion : "Ask " + companion}</span>
     </button>

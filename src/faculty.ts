@@ -7,9 +7,9 @@ export const faculty = {
     prompts: ["Explain this page", "Quiz me", "Give me a hint"],
     voice: { slot: 0, pitch: 1.08, rate: 1 }
   },
-  asterisk: {
-    name: "Asterisk", portrait: "/assets/faculty/asterisk.webp", subject: "Voice and networking",
-    greeting: "I’m Asterisk. Let’s follow a call from dial tone to conversation. What would you check if the phones ring but only one person hears audio?",
+  astrix: {
+    name: "Astrix", portrait: "/assets/faculty/astrix.webp", subject: "Voice and networking",
+    greeting: "I’m Astrix. Let’s follow a call from dial tone to conversation. What would you check if the phones ring but only one person hears audio?",
     prompts: ["Trace a call", "Explain SIP and RTP", "Diagnose one-way audio"],
     voice: { slot: 1, pitch: 0.97, rate: 1.04 }
   },
@@ -34,5 +34,7 @@ export function requestedTutor(): TutorId | undefined {
   if (typeof window === "undefined") return;
   const query = new URLSearchParams(window.location.search);
   const ids = query.getAll("tutor");
-  if (!query.has("workspace") && ids.length === 1 && isTutorId(ids[0])) return ids[0];
+  if (query.has("workspace") || ids.length !== 1) return;
+  const id = ids[0] === "asterisk" ? "astrix" : ids[0];
+  if (isTutorId(id)) return id;
 }
