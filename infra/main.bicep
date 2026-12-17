@@ -46,6 +46,10 @@ param jobsDataverseClientId string = ''
 @description('Key Vault secret URI for the dedicated Dynamics application.')
 param jobsDataverseSecretUri string = ''
 
+@description('Existing SCIM settings snapshot; use an empty object only for a new app or unconfigured SCIM.')
+@secure()
+param preservedScimSettings object
+
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: resourceGroupName
   location: location
@@ -70,6 +74,7 @@ module portalApi './portal-api.bicep' = {
     jobsDataversePrefix: jobsDataversePrefix
     jobsDataverseClientId: jobsDataverseClientId
     jobsDataverseSecretUri: jobsDataverseSecretUri
+    preservedScimSettings: preservedScimSettings
   }
 }
 

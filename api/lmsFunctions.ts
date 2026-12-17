@@ -5,8 +5,7 @@ import { privateFailure as failure, privateJson as json, readJson, HttpError } f
 import { LmsService, type LmsContext, type LmsRole } from "./lmsDomain.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
 import { ownLearnerContext } from "./learnerCapability.js";
-import { requireActiveScimUser } from "./scimAccess.js";
-import { requireAcademyLearnerMembership } from "./academyLearnerMembership.js";
+import { requireAcademyLearnerMembership, requireAcademyLearnerProvisioning } from "./academyLearnerMembership.js";
 
 const credential = new DefaultAzureCredential();
 function scopedStore() {
@@ -33,7 +32,7 @@ async function handle(request: HttpRequest, fn: (lms: LmsService, ctx: LmsContex
     const ctx = await context(request);
     const scoped = purpose === "learner" ? ownLearnerContext(ctx) : ctx;
     const store = scopedStore();
-    await requireActiveScimUser(store, ctx.organizationId, ctx.principal.subject);
+    await requireAcademyLearnerProvisioning(store, ctx.organizationId, ctx.principal, process.env.ENTRA_TENANT_ID ?? "338a8916-80d9-467c-a94a-7f61d04ef7d5");
     return json(request, await fn(new LmsService(store), scoped));
   }
   catch (error) { return failure(request, error); }

@@ -35,6 +35,23 @@ param jobsDataversePrefix string = ''
 param jobsDataverseClientId string = ''
 param jobsDataverseSecretUri string = ''
 
+@description('Existing SCIM settings snapshot; use an empty object only for a new app or unconfigured SCIM.')
+@secure()
+param preservedScimSettings object
+
+var scimSettingNames = [
+  'SCIM_ENABLED'
+  'SCIM_PUBLIC_BASE_URL'
+  'SCIM_TOKEN_SIGNING_KEY'
+  'SCIM_CLIENTS_JSON'
+  'SCIM_ENFORCE_PROVISIONED_USERS'
+  'SCIM_ENFORCE_AFRICA_LEARNERS'
+]
+var preservedScimAppSettings = [for setting in filter(items(preservedScimSettings), entry => contains(scimSettingNames, entry.key)): {
+  name: setting.key
+  value: setting.value
+}]
+
 var requestedAllowedOrigins = [for origin in split(allowedOrigins, ','): trim(origin)]
 var parsedAllowedOrigins = union(requestedAllowedOrigins, [
   'https://www.skunkworksacademy.com'
@@ -167,7 +184,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         allowedOrigins: parsedAllowedOrigins
         supportCredentials: false
       }
-      appSettings: [
+      appSettings: concat([
         {
           name: 'JOBS_DATAVERSE_URL'
           value: jobsDataverseUrl
@@ -264,7 +281,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
           name: 'ALLOWED_ORIGINS'
           value: effectiveAllowedOrigins
         }
-      ]
+      ], preservedScimAppSettings)
     }
   }
 }
