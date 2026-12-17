@@ -62,3 +62,17 @@ describe("Cosmos managed-identity REST contract", () => {
     await expect(denied.list("lmsCourses", "academy:")).rejects.toMatchObject({ status: 503, message: "LMS database unavailable." });
   });
 });
+
+describe("conditional career slot deletion", () => {
+  it("uses the ETag when deleting a career slot", async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    await store().deleteIfMatch("career-applications-v1", "academy:subject:slot-001", '"etag-v1"');
+    expect(fetch.mock.calls[0][1].method).toBe("DELETE");
+    expect(fetch.mock.calls[0][1].headers["If-Match"]).toBe('"etag-v1"');
+  });
+  it("refuses an outdated version", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 412 })));
+    await expect(store().deleteIfMatch("career-applications-v1", "academy:subject:slot-001", '"stale"')).rejects.toMatchObject({ status: 409 });
+  });
+});

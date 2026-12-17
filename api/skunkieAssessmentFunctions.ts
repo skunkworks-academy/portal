@@ -2,7 +2,9 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { app, type HttpRequest } from "@azure/functions";
 import { requireUser } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
-import { empty, failure, HttpError, json, readJson } from "./http.js";
+import { requireActiveScimUser } from "./scimAccess.js";
+import { requireAcademyLearnerMembership } from "./academyLearnerMembership.js";
+import { privateEmpty as empty, privateFailure as failure, HttpError, privateJson as json, readJson } from "./http.js";
 import type { SkunkieLearnerAssessment, SkunkieLearnerProfile } from "../src/learner-assessment/model.js";
 import type { IdRRoadmap } from "../src/idr/model.js";
 import { createLearnerJourney } from "../src/learner-assessment/journey.js";
@@ -14,7 +16,7 @@ const roadmapCollection = "student-idr-v1";
 async function context(request: HttpRequest) {
   const user = await requireUser(request);
   const tenant = (process.env.ENTRA_TENANT_ID ?? "").toLowerCase();
-  if (!tenant || user.tenantId?.toLowerCase() !== tenant) throw new HttpError(403, "Academy learner membership is not provisioned.");
+  requireAcademyLearnerMembership(user, tenant);
   const organizationId = process.env.LMS_HOME_ORGANIZATION_ID;
   const endpoint = process.env.LMS_COSMOS_ENDPOINT;
   const database = process.env.LMS_COSMOS_DATABASE;
@@ -22,6 +24,7 @@ async function context(request: HttpRequest) {
   if (!organizationId || !endpoint || !database || !container) throw new HttpError(503, "Learner record storage is not configured.");
   const store = new CosmosLmsStore(endpoint, database, container, async () =>
     (await credential.getToken("https://cosmos.azure.com/.default")).token);
+  await requireActiveScimUser(store, organizationId, user.subject);
   return { user, store, key: organizationId + ":" + user.subject };
 }
 

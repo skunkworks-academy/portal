@@ -1,11 +1,12 @@
 import { DefaultAzureCredential } from "@azure/identity";
 import { app, type HttpRequest } from "@azure/functions";
 import { requireUser, hasPortalRole } from "./auth.js";
-import { failure, json, readJson, HttpError } from "./http.js";
+import { privateFailure as failure, privateJson as json, readJson, HttpError } from "./http.js";
 import { LmsService, type LmsContext, type LmsRole } from "./lmsDomain.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
 import { ownLearnerContext } from "./learnerCapability.js";
 import { requireActiveScimUser } from "./scimAccess.js";
+import { requireAcademyLearnerMembership } from "./academyLearnerMembership.js";
 
 const credential = new DefaultAzureCredential();
 function scopedStore() {
@@ -18,14 +19,13 @@ function scopedStore() {
 }
 async function context(request: HttpRequest): Promise<LmsContext> {
   const principal = await requireUser(request);
-  // Fail closed: only home-tenant users are provisioned until organization membership is verified.
   const home = process.env.ENTRA_TENANT_ID ?? "338a8916-80d9-467c-a94a-7f61d04ef7d5";
-  if (principal.tenantId?.toLowerCase() !== home.toLowerCase()) throw new HttpError(403, "LMS organization membership not provisioned.");
+  const membership = requireAcademyLearnerMembership(principal, home, "LMS organization membership not provisioned.");
   const organizationId = process.env.LMS_HOME_ORGANIZATION_ID;
   if (!organizationId) throw new HttpError(503, "LMS organization is not configured.");
   let role: LmsRole = "student";
-  if (hasPortalRole(principal, ["Portal.Staff", "Portal.Admin"])) role = "staff";
-  else if (hasPortalRole(principal, ["Portal.Instructor"])) role = "instructor";
+  if (membership === "home" && hasPortalRole(principal, ["Portal.Staff", "Portal.Admin"])) role = "staff";
+  else if (membership === "home" && hasPortalRole(principal, ["Portal.Instructor"])) role = "instructor";
   return { principal, organizationId, role };
 }
 async function handle(request: HttpRequest, fn: (lms: LmsService, ctx: LmsContext) => Promise<unknown>, purpose: "management" | "learner" = "management") {

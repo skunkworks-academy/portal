@@ -1,0 +1,12 @@
+{
+  "name": "portal-profile-import-browser-acceptance",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test --config playwright.config.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

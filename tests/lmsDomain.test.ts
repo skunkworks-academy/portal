@@ -82,3 +82,28 @@ describe("LMS domain", () => {
   });
 
 });
+
+describe("tenant-qualified Africa learner record isolation", () => {
+  const africa = "972e8de4-e365-43a3-99ec-c86a0cc249e8";
+  const digital = "338a8916-80d9-467c-a94a-7f61d04ef7d5";
+  const oid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  const africaLearner: LmsContext = { ...ctx("student"), principal: { ...ctx("student").principal, tenantId: africa, subject: africa + ":" + oid }};
+  const digitalLearner: LmsContext = { ...ctx("student"), principal: { ...ctx("student").principal, tenantId: digital, subject: oid }};
+  it("persists enrolment and progress without combining accounts with the same oid", async () => {
+    const lms = new LmsService(memoryStore());
+    const author = ctx("instructor");
+    const course = await lms.createCourse(author, { title: "Cross-tenant Academy pilot", description: "" });
+    const lesson = await lms.addLesson(author, course.id, { title: "Lesson", mediaType: "pdf", mimeType: "application/pdf", blobKey: "org-a/lesson.pdf" });
+    await lms.setCourseStatus(author, course.id, "review");
+    await lms.setCourseStatus(ctx("staff"), course.id, "published");
+    await lms.enrol(africaLearner, course.id);
+    await lms.completeLesson(africaLearner, course.id, lesson.id);
+    expect((await lms.myEnrolments(africaLearner))[0].learnerSubject).toBe(africa + ":" + oid);
+    expect((await lms.myProgress(africaLearner, course.id))?.completedLessonIds).toEqual([lesson.id]);
+    expect(await lms.myEnrolments(digitalLearner)).toEqual([]);
+    await expect(lms.myProgress(digitalLearner, course.id)).rejects.toMatchObject({ status: 403 });
+    await lms.enrol(digitalLearner, course.id);
+    expect(await lms.myProgress(digitalLearner, course.id)).toBeNull();
+    await expect(lms.enrol({ ...africaLearner, principal: { ...africaLearner.principal, subject: digital + ":" + oid } }, course.id)).rejects.toMatchObject({ status: 403 });
+  });
+});

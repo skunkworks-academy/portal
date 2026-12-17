@@ -33,6 +33,7 @@ describe.each([
     const result = await mocks.routes.get(routeName)!.handler(request);
     expect(result.status).toBe(200);
     expect(result.jsonBody).toBeNull();
+    expect(result.headers).toMatchObject({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
     expect(mocks.get).toHaveBeenCalledWith(collection, "academy:verified-learner");
     expect(mocks.put).not.toHaveBeenCalled();
     expect(mocks.delete).not.toHaveBeenCalled();
@@ -41,6 +42,7 @@ describe.each([
     mocks.requireUser.mockResolvedValue({ tenantId: "external-tenant", subject: "other-learner", roles: ["Portal.Admin"] });
     const result = await mocks.routes.get(routeName)!.handler(request);
     expect(result.status).toBe(403);
+    expect(result.headers).toMatchObject({ "Cache-Control": "private, no-store" });
     expect(result.body).toContain("membership is not provisioned");
     expect(mocks.get).not.toHaveBeenCalled();
   });
@@ -50,5 +52,20 @@ describe.each([
     expect(mocks.get).not.toHaveBeenCalled();
     vi.stubEnv("LMS_COSMOS_ENDPOINT", "");
     expect((await mocks.routes.get(routeName)!.handler(request)).status).toBe(503);
+  });
+});
+
+describe("Africa learner private records", () => {
+  it("uses the tenant-qualified record key instead of a Digital learner's record", async () => {
+    const africa = "972e8de4-e365-43a3-99ec-c86a0cc249e8";
+    const oid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const subject = africa + ":" + oid;
+    vi.stubEnv("ENTRA_TENANT_ID", "338a8916-80d9-467c-a94a-7f61d04ef7d5");
+    mocks.requireUser.mockResolvedValue({ tenantId: africa, subject, roles: [] });
+    mocks.get.mockResolvedValue(null);
+    const response = await mocks.routes.get("skunkieLearnerAssessmentGet")!.handler(request);
+    expect(response.status).toBe(200);
+    expect(mocks.get).toHaveBeenCalledWith("skunkie-assessment-v1", "academy:" + subject);
+    expect(mocks.get).not.toHaveBeenCalledWith("skunkie-assessment-v1", "academy:" + oid);
   });
 });

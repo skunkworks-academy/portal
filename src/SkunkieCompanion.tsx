@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from
 import { useMsal } from "@azure/msal-react";
 import type { AccountInfo } from "@azure/msal-browser";
 import { apiScope } from "./authConfig";
-import { isJobsPage, selectedPortalAccount } from "./jobs/account";
+import { isJobsPage, selectedPortalAccount, portalAccountKey } from "./jobs/account";
 import { careerExercises, careerGuideReply } from "./jobs/career-guide";
 import { PortalApiError } from "./api-error";
 import { learningErrorMessage } from "./learning-errors";
@@ -48,7 +48,7 @@ export function SkunkieCompanion() {
   }, []);
   const account = selectedPortalAccount(accounts, instance);
   // Keying destroys all conversation/voice/request state before another account renders.
-  return account ? <AccountSkunkie key={account.homeAccountId} account={account} suppressed={onboarding} /> : null;
+  return account ? <AccountSkunkie key={portalAccountKey(account)} account={account} suppressed={onboarding} /> : null;
 }
 
 function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppressed: boolean }) {
@@ -72,7 +72,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   const [checkingAllowance, setCheckingAllowance] = useState(false);
   const [statusRequest, setStatusRequest] = useState(0);
   const [preferenceNotice, setPreferenceNotice] = useState("");
-  const [preferences, setPreferences] = useState(() => readSkunkiePreferences(account.homeAccountId));
+  const [preferences, setPreferences] = useState(() => readSkunkiePreferences(portalAccountKey(account)));
   const preferenceRef = useRef(preferences); preferenceRef.current = preferences;
   const [serviceState, setServiceState] = useState<"unknown" | "configured" | "ready" | "unavailable">("unknown");
   const [messages, setMessages] = useState<ChatMessage[]>([jobs ? { role: "assistant", content: "What would you like to work on? Choose a career exercise or write a question about your job search." } : greeting]);
@@ -88,7 +88,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   const requestRef = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const allowanceGeneration = useRef(0);
-  const voice = useSkunkieVoice(account.homeAccountId, open && !suppressed, text => setInput(current => `${current}${current.trim() ? " " : ""}${text}`.slice(0, 4000)));
+  const voice = useSkunkieVoice(portalAccountKey(account), open && !suppressed, text => setInput(current => `${current}${current.trim() ? " " : ""}${text}`.slice(0, 4000)));
   const pageContext = useMemo(() => jobs ? { mode: "jobs", title: "Academy Jobs", path: "/", heading: "Career workspace" } : ({ title: document.title, path: window.location.pathname, heading: document.querySelector("h1")?.textContent?.trim() || undefined }), [open, jobs]);
 
   function cancelRequest() {
@@ -102,14 +102,14 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   }
   function changePreference(change: Partial<typeof preferences>) {
     const next = { ...preferences, ...change }; setPreferences(next);
-    setPreferenceNotice(saveSkunkiePreferences(account.homeAccountId, next) ? "" : "This browser cannot remember the choice. It still applies for this session.");
+    setPreferenceNotice(saveSkunkiePreferences(portalAccountKey(account), next) ? "" : "This browser cannot remember the choice. It still applies for this session.");
     if (change.readReplies === false) voice.stopAudio();
   }
   useEffect(() => () => { generation.current++; requestRef.current?.abort(); }, []);
   useEffect(() => {
     if (suppressed) { cancelRequest(); setOpen(false); }
-    else setPreferences(readSkunkiePreferences(account.homeAccountId));
-  }, [suppressed, account.homeAccountId]);
+    else setPreferences(readSkunkiePreferences(portalAccountKey(account)));
+  }, [suppressed, portalAccountKey(account)]);
   useEffect(() => {
     if (!open) return;
     closeRef.current?.focus({ preventScroll: true }); setWave(true);
@@ -157,7 +157,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
       }
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [open, account.homeAccountId, instance, statusRequest]);
+  }, [open, portalAccountKey(account), instance, statusRequest]);
 
   function guide(question: string) {
     voice.stopAudio();

@@ -43,11 +43,24 @@ describe('AI course publication authority', () => {
     const proposed: CoursePublication = {
       ...base, status: 'published',
       approval: {editorialEvidence: 'PR#101', commercialEvidence: 'Decision#20', qaEvidence: 'Test#30',
+        privateContentEvidence: 'https://github.com/skunkworks-academy/portal/actions/runs/1111',
+        entitlementDenialEvidence: 'https://github.com/skunkworks-academy/portal/actions/runs/2222',
         approvedBy: 'staff-reviewer', approvedAt: '2026-10-18T07:00:00Z',
         publicUrl: 'https://www.skunkworksacademy.com/courses/catalog/automation-ai-integration-specialist',
         entitlementScope: 'academy.course.SWA-AI-001'}
     };
     expect(hasDocumentedApproval(proposed)).toBe(true);
+    expect(hasDocumentedApproval({ ...proposed, approval: { ...proposed.approval!, privateContentEvidence: '' } })).toBe(false);
+    expect(hasDocumentedApproval({ ...proposed, approval: { ...proposed.approval!, entitlementDenialEvidence: '' } })).toBe(false);
+    for (const invalid of [
+      'http://github.com/skunkworks-academy/portal/actions/runs/1111',
+      'https://user:secret@github.com/skunkworks-academy/portal/actions/runs/1111',
+      'https://github.com/skunkworks-academy/portal/actions/runs/1111?token=private',
+      'https://github.com/'
+    ]) {
+      expect(hasDocumentedApproval({ ...proposed,
+        approval: { ...proposed.approval!, privateContentEvidence: invalid } })).toBe(false);
+    }
     expect(hasDocumentedApproval({...proposed, approval: {...proposed.approval!, commercialEvidence: ''}})).toBe(false);
     expect(hasDocumentedApproval({...proposed, approval: {...proposed.approval!, entitlementScope: 'academy.pro'}})).toBe(false);
   });

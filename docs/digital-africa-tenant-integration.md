@@ -1,0 +1,9 @@
+# Digital-hosted Academy and Skunkworks Africa learners
+
+Existing Azure hosting and the Portal app remain in Skunkworks Digital (tenant 338a8916-80d9-467c-a94a-7f61d04ef7d5). The current production deployment selected subscription 9f19b7fc-4a54-4c11-8cea-239dcf3392a4 (Microsoft Azure Sponsorship). Do not select a subscription by display name or switch the production target.
+
+Skunkworks Africa (tenant 972e8de4-e365-43a3-99ec-c86a0cc249e8) is explicitly approved for learner access. Learner admission relies on verified Entra v2 access-token tenant, delegated API scope and tenant-qualified object identity. It does not rely on email suffix or browser role claims. LMS and learner-profile storage keep separate identity keys. Africa learners receive the same ordinary published-course and learner access rules; payment and entitlement policies remain unchanged. Staff, instructors and recruiters require trusted home-tenant role assignments. SCIM enforcement is not activated or bypassed.
+
+The Jobs Dataverse environment remains https://sw.crm14.dynamics.com. Its directory and app-user identity are independently verified; Azure hosting tenant and learner tenant do not determine its ownership. Do not configure guessed tenant IDs or publisher prefixes. A same-tenant app user or a separately authorized target-tenant service principal with restricted table privileges is required. No candidate records, credentials or existing tenant data are migrated by this release.
+
+Acceptance requires signed-in testing with two separate Africa learners and a Digital staff/recruiter account, including denied cross-identity access. Confirm the existing multi-tenant enterprise application and delegated API consent in Africa when necessary. Confirm Jobs Dataverse health returns 200 before claiming recruitment activation.

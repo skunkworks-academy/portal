@@ -1,50 +1,42 @@
+/* Portal compatibility aliases. Group source: d38846f13d5759efa0a51406208cb8aabc1aa842. */
+@import "./group-token-adapter.css";
+
 :root {
-  /* Canonical core palette */
-  --sw-ink-navy: #03033A;
-  --sw-skunk-blue: #1E6BD0;
-  --sw-signal-orange: #F24208;
-  --sw-white: #FFFFFF;
-
-  /* Supporting neutrals */
-  --sw-off-white: #F7F9FC;
-  --sw-graphite: #15171A;
-  --sw-steel-gray: #D8DEE8;
-  --sw-slate-text: #5A6472;
-
-  /* Accessibility and interaction support */
+  /* Existing fixed palette identifiers retain their published values. */
+  --sw-ink-navy: var(--sk-group-ink-navy);
+  --sw-skunk-blue: var(--sk-group-skunk-blue);
+  --sw-signal-orange: var(--sk-group-signal-orange);
+  --sw-white: var(--sk-group-white);
+  --sw-off-white: var(--sk-group-off-white);
+  --sw-graphite: var(--sk-group-graphite);
+  --sw-steel-gray: var(--sk-group-steel-gray);
+  --sw-slate-text: var(--sk-group-slate-text);
   --sw-skunk-blue-hover: #1756A9;
   --sw-blue-on-dark: #8FBAFF;
-  --sw-dark-canvas: #05050B;
-  --sw-dark-surface: #11111C;
-  --sw-dark-text: #F4F6FA;
-  --sw-dark-muted: #C8D1DF;
-
-  /* Light-mode semantic roles */
-  --sw-background: var(--sw-white);
-  --sw-surface: var(--sw-off-white);
-  --sw-text-primary: var(--sw-graphite);
-  --sw-text-secondary: var(--sw-slate-text);
-  --sw-action-primary: var(--sw-skunk-blue);
-  --sw-focus-ring: var(--sw-signal-orange);
+  /* Structural roles are neutral; named legacy primitives are not structural roles. */
+  --sw-dark-canvas: var(--sk-group-carbon);
+  --sw-dark-surface: var(--sk-group-charcoal);
+  --sw-dark-text: #f5f5f5;
+  --sw-dark-muted: #b8b8b8;
+  --sw-background: var(--sk-bg);
+  --sw-surface: var(--sk-surface);
+  --sw-text-primary: var(--sk-text);
+  --sw-text-secondary: var(--sk-muted);
+  --sw-action-primary: var(--sk-action);
+  --sw-on-action: var(--sk-on-action);
+  --sw-action-hover: color-mix(in srgb, var(--sk-action) 85%, var(--sk-bg));
+  --sw-focus-ring: var(--sk-focus);
+  --sw-accent-readable: var(--sk-link);
+  --sw-logo-light: inline-block;
+  --sw-logo-dark: none;
 }
-
+:root[data-theme='dark'], :root:not([data-theme='light']):not([data-theme='dark'])[data-swa-theme='dark'] {
+  --sw-logo-light: none;
+  --sw-logo-dark: inline-block;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
-    --sw-background: var(--sw-dark-canvas);
-    --sw-surface: var(--sw-dark-surface);
-    --sw-text-primary: var(--sw-dark-text);
-    --sw-text-secondary: var(--sw-dark-muted);
-    --sw-accent-readable: var(--sw-blue-on-dark);
+  :root:not([data-theme='light']):not([data-theme='dark']):not([data-swa-theme='light']) {
+    --sw-logo-light: none;
+    --sw-logo-dark: inline-block;
   }
 }
-
-/*
-Approved visual usage ratio:
-70% White / Off White
-20% Ink Navy / Graphite
-8%  Skunk Blue
-2%  Signal Orange
-
-Signal Orange is for restrained accents and should not be used for long body copy.
-Blue On Dark is an accessibility support token and does not replace canonical Skunk Blue.
-*/

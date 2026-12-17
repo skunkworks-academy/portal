@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { AccountInfo, IPublicClientApplication } from "@azure/msal-browser";
+import { portalAccountKey } from "./jobs/account";
 import { portalApi } from "./api";
 import { AccountProfileController } from "./account-profile";
+import { BasicProfileImport } from "./BasicProfileImport";
 import { accountPreferencesEvent, browserStorage, readAccountPreferences, saveAccountPreferences, validateAccountPreferences, type AccountUiPreferences } from "./account-preferences";
 import type { PortalRole, UserProfile } from "./types";
 import "./account-pages.css";
@@ -39,6 +41,7 @@ export function AccountPreferences({ accountId }: { accountId: string | null }) 
 }
 
 export function AccountPages(props: AccountPagesProps) {
+  const accountId = portalAccountKey(props.auth.account);
   return <main className="account-page" id="main">
     <a className="account-back" href="/">← Back to workspace</a>
     <header className="account-heading"><p>YOUR ACADEMY ACCOUNT</p><h1>{props.page === "profile" ? "Profile" : "Settings"}</h1><p>{props.profile.username}</p></header>
@@ -46,15 +49,16 @@ export function AccountPages(props: AccountPagesProps) {
       <a href="/?account=profile" aria-current={props.page === "profile" ? "page" : undefined}>Profile</a>
       <a href="/?account=settings" aria-current={props.page === "settings" ? "page" : undefined}>Settings</a>
     </nav>
-    {props.page === "profile" ? <ProfileForm key={props.auth.account.homeAccountId} {...props} /> : <SettingsForm key={props.auth.account.homeAccountId} accountId={props.auth.account.homeAccountId} />}
+    {props.page === "profile" ? <ProfileForm key={accountId} {...props} /> : <SettingsForm key={accountId} accountId={accountId} />}
   </main>;
 }
 
 function ProfileForm({ auth, profile, activeRole }: AccountPagesProps) {
-  const controller = useMemo(() => new AccountProfileController(auth.account.homeAccountId, profile.name, activeRole, {
+  const accountId = portalAccountKey(auth.account);
+  const controller = useMemo(() => new AccountProfileController(accountId, profile.name, activeRole, {
     load: () => portalApi.myProfile(auth),
     save: input => portalApi.updateProfile(input, auth)
-  }, browserStorage("sessionStorage")), [auth.account.homeAccountId, auth.instance]);
+  }, browserStorage("sessionStorage")), [accountId, auth.instance]);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   useEffect(() => { controller.start(); return () => controller.dispose(); }, [controller]);
   return <section className="account-panel" aria-labelledby="profile-details-title">
@@ -62,6 +66,7 @@ function ProfileForm({ auth, profile, activeRole }: AccountPagesProps) {
     <p>Your display name, contact details and bio are saved to your Academy profile. Your Microsoft identity and permissions are unchanged.</p>
     <p className="account-note">Microsoft sign-in: <strong>{profile.username}</strong> · Current workspace: <strong>{activeRole === "Student" ? "Learner" : activeRole}</strong></p>
     {state.error && <div className="account-error" role="alert"><p>{state.error}</p>{!state.ready && <button type="button" disabled={state.loading} onClick={() => void controller.load()}>{state.loading ? "Loading profile…" : "Retry loading profile"}</button>}</div>}
+    <BasicProfileImport controller={controller} state={state} accountLabel={profile.username} />
     <form onSubmit={event => { event.preventDefault(); void controller.save(); }} aria-busy={state.saving || state.loading}>
       <fieldset className="account-fields" disabled={state.saving}>
         <legend className="account-sr-only">Editable Academy profile details</legend>

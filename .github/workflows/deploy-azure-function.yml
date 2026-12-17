@@ -33,6 +33,14 @@ on:
       - package.json
       - package-lock.json
       - tsconfig.api.json
+      - integration-contracts/tenant-connection-reader.mjs
+      - integration-contracts/tenant-connection-reader.d.mts
+      - integration-contracts/tenant-authority.mjs
+      - integration-contracts/tenant-scope.mjs
+      - integration-contracts/connection-store.mjs
+      - integration-contracts/connection-config.mjs
+      - integration-contracts/provider-registry.mjs
+      - scripts/verify-integration-api-build.mjs
       - src/jobs/model.ts
       - infra/**
       - scripts/bootstrap-azure-oidc.ps1
@@ -88,6 +96,7 @@ jobs:
       PORTAL_SHAREPOINT_HOSTNAME: ${{ vars.PORTAL_SHAREPOINT_HOSTNAME || '202025721807skunkworks.sharepoint.com' }}
       PORTAL_SHAREPOINT_SITE_PATH: ${{ vars.PORTAL_SHAREPOINT_SITE_PATH || '/sites/InstructorPortal' }}
       JOBS_DATAVERSE_URL: ${{ vars.JOBS_DATAVERSE_URL }}
+      JOBS_DATAVERSE_TENANT_ID: ${{ vars.JOBS_DATAVERSE_TENANT_ID }}
       JOBS_DATAVERSE_PREFIX: ${{ vars.JOBS_DATAVERSE_PREFIX }}
       JOBS_DATAVERSE_CLIENT_ID: ${{ vars.JOBS_DATAVERSE_CLIENT_ID }}
       JOBS_DATAVERSE_SECRET_URI: ${{ vars.JOBS_DATAVERSE_SECRET_URI }}
@@ -127,6 +136,18 @@ jobs:
             exit 1
           fi
 
+          if [[ -n "${JOBS_DATAVERSE_TENANT_ID:-}" ]] && [[ ! "${JOBS_DATAVERSE_TENANT_ID}" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+            echo "JOBS_DATAVERSE_TENANT_ID must be a verified Entra Directory ID (UUID)." >&2
+            exit 1
+          fi
+          if [[ -n "${JOBS_DATAVERSE_URL:-}" && "${JOBS_DATAVERSE_URL%/}" != 'https://sw.crm14.dynamics.com' ]]; then
+            echo "Refusing a Jobs Dataverse environment other than the dedicated South Africa origin." >&2
+            exit 1
+          fi
+          if [[ -z "${JOBS_DATAVERSE_TENANT_ID:-}" ]]; then
+            echo "::notice::Jobs Dataverse tenant ID is not verified/configured. Jobs operations will remain setup_required."
+          fi
+
       - name: Azure login using workload identity
         uses: azure/login@v3
         with:
@@ -151,6 +172,9 @@ jobs:
               exit 1
             fi
             az account show --query '{subscription:id,tenant:tenantId,name:name}' -o json
+
+      - name: Verify Dataverse tenant independently of the Azure hosting subscription
+        run: node scripts/resolve-jobs-dataverse-tenant.mjs
 
       - name: Check recent Academy profile save outcomes
         continue-on-error: true
@@ -199,6 +223,7 @@ jobs:
                 sharePointHostname="$PORTAL_SHAREPOINT_HOSTNAME" \
                 sharePointSitePath="$PORTAL_SHAREPOINT_SITE_PATH" \
                 jobsDataverseUrl="${JOBS_DATAVERSE_URL:-https://sw.crm14.dynamics.com}" \
+                jobsDataverseTenantId="${JOBS_DATAVERSE_TENANT_ID:-}" \
                 jobsDataversePrefix="${JOBS_DATAVERSE_PREFIX:-}" \
                 jobsDataverseClientId="${JOBS_DATAVERSE_CLIENT_ID:-}" \
                 jobsDataverseSecretUri="${JOBS_DATAVERSE_SECRET_URI:-}"
@@ -322,6 +347,19 @@ jobs:
           fi
           bash scripts/verify-protected-api-route.sh "$API_BASE_URL/staff/applications" --location
           bash scripts/verify-protected-api-route.sh "$API_BASE_URL/jobs-workspace"
+          # The private legacy career tracker must never become an anonymous endpoint.
+          bash scripts/verify-protected-api-route.sh "$API_BASE_URL/me/career/applications"
+          career_headers="$RUNNER_TEMP/career-probe-headers.txt"
+          career_status="$(curl --silent --show-error --max-time 20 --dump-header "$career_headers" --output /dev/null --write-out '%{http_code}' "$API_BASE_URL/me/career/applications" || true)"
+          if [[ "$career_status" != "401" && "$career_status" != "403" ]]; then
+            echo "Career tracker returned HTTP $career_status without a signed-in user." >&2
+            exit 1
+          fi
+          if ! grep -Eiq '^Cache-Control:[[:space:]]*.*no-store' "$career_headers"; then
+            echo "Career tracker cache-control is missing no-store." >&2
+            exit 1
+          fi
+          echo "- Career tracker: unauthenticated access denied; no-store headers verified." >> "$GITHUB_STEP_SUMMARY"
           {
             echo "### Portal API validation"
             echo ""

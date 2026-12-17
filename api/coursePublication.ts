@@ -7,6 +7,12 @@ export interface CourseApproval {
   editorialEvidence: string;
   commercialEvidence: string;
   qaEvidence: string;
+  /** External security review verifying protected lesson/answer content is
+   * absent from public repositories, CDN bundles and unauthenticated URLs. */
+  privateContentEvidence: string;
+  /** Reviewed negative access tests (anonymous, wrong learner, refund,
+   * expiry and suspension) for the private content API. */
+  entitlementDenialEvidence: string;
   approvedBy: string;
   approvedAt: string;
   publicUrl: string;
@@ -130,7 +136,18 @@ export function hasDocumentedApproval(course: CoursePublication): boolean {
   if (course.origin === 'legacy-published') return false;
   if (course.status !== 'published' || !course.approval) return false;
   const a = course.approval;
-  if (![a.editorialEvidence, a.commercialEvidence, a.qaEvidence, a.approvedBy, a.approvedAt, a.publicUrl, a.entitlementScope].every(x => typeof x === 'string' && x.trim().length > 0)) return false;
+  if (![a.editorialEvidence, a.commercialEvidence, a.qaEvidence, a.privateContentEvidence,
+      a.entitlementDenialEvidence, a.approvedBy, a.approvedAt, a.publicUrl, a.entitlementScope]
+      .every(x => typeof x === 'string' && x.trim().length > 0)) return false;
+  // A nonempty claim is not enough: the security evidence must be a specific
+  // HTTPS record, not an unaudited textbox or a URL containing bearer tokens.
+  for (const link of [a.privateContentEvidence, a.entitlementDenialEvidence]) {
+    let evidence: URL;
+    try { evidence = new URL(link); } catch { return false; }
+    if (evidence.protocol !== 'https:' || !evidence.hostname.includes('.') ||
+        evidence.username || evidence.password || evidence.search || evidence.hash ||
+        evidence.pathname === '/' || evidence.pathname.length < 4) return false;
+  }
   if (Number.isNaN(Date.parse(a.approvedAt))) return false;
   try { return new URL(a.publicUrl).protocol === 'https:' && /^academy\.course\.[A-Z0-9-]+$/.test(a.entitlementScope) && a.entitlementScope === 'academy.course.' + course.id; }
   catch { return false; }

@@ -1,0 +1,90 @@
+name: Identity dedicated staging rollout
+on:
+  pull_request:
+    paths:
+      - 'api/identityBff*.ts'
+      - 'scripts/identity-stage.sh'
+      - 'scripts/verify-identity-bff-staging.mjs'
+      - '.github/workflows/identity-dedicated-staging.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Read-only preflight, exact staging callback registration, or staging deployment
+        options: [preflight, register-callback, deploy]
+        default: preflight
+      confirm_staging:
+        type: boolean
+        description: Confirm dedicated staging activation (not production)
+        default: false
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run tests/identityBff.test.ts tests/entraContract.test.ts
+      - run: npm run build:api
+      - run: bash -n scripts/identity-stage.sh
+      - name: Build identity-only Function package
+        run: |
+          mkdir identity-package
+          cp -R api-dist identity-package/
+          cp host.json package.json package-lock.json identity-package/
+          cd identity-package
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.main="api-dist/api/identityBffFunctions.js";fs.writeFileSync("package.json",JSON.stringify(p));'
+          npm ci --omit=dev --ignore-scripts
+          zip -qr ../identity-stage.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: identity-stage-package
+          path: identity-stage.zip
+          retention-days: 7
+  stage:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    environment: identity-staging
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: academy-identity-staging
+      cancel-in-progress: false
+    env:
+      IDENTITY_STAGE_SUBSCRIPTION: ${{ vars.IDENTITY_STAGE_SUBSCRIPTION }}
+      IDENTITY_STAGE_TENANT: ${{ vars.IDENTITY_STAGE_TENANT }}
+      IDENTITY_STAGE_RG: ${{ vars.IDENTITY_STAGE_RG }}
+      IDENTITY_STAGE_FUNCTION: ${{ vars.IDENTITY_STAGE_FUNCTION }}
+      IDENTITY_STAGE_STORAGE: ${{ vars.IDENTITY_STAGE_STORAGE }}
+      IDENTITY_STAGE_APP_ID: ${{ vars.IDENTITY_STAGE_APP_ID }}
+      IDENTITY_STAGE_ORIGIN: ${{ vars.IDENTITY_STAGE_ORIGIN }}
+      IDENTITY_STAGE_PROPERTY: ${{ vars.IDENTITY_STAGE_PROPERTY }}
+      IDENTITY_STAGE_TABLE_PREFIX: ${{ vars.IDENTITY_STAGE_TABLE_PREFIX }}
+      IDENTITY_STAGE_CLIENT_SECRET_URI: ${{ vars.IDENTITY_STAGE_CLIENT_SECRET_URI }}
+      IDENTITY_STAGE_ENCRYPTION_KEY_URI: ${{ vars.IDENTITY_STAGE_ENCRYPTION_KEY_URI }}
+      IDENTITY_STAGE_EDGE_SECRET_URI: ${{ vars.IDENTITY_STAGE_EDGE_SECRET_URI }}
+      IDENTITY_STAGE_ACTIVATION_APPROVED: ${{ inputs.confirm_staging }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: identity-stage-package
+      - name: Azure staging workload identity
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.IDENTITY_STAGE_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.IDENTITY_STAGE_TENANT }}
+          subscription-id: ${{ vars.IDENTITY_STAGE_SUBSCRIPTION }}
+      - name: Validate and perform selected staging action
+        run: bash scripts/identity-stage.sh "$MODE"

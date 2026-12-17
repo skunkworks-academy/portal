@@ -128,11 +128,30 @@ describe("Dataverse Web API transport", () => {
 
 describe("Jobs storage readiness", () => {
   it("requires an application in Dynamics when the Function is hosted in another directory", () => {
-    const env = { JOBS_DATAVERSE_PREFIX: "sw", JOBS_HOST_TENANT_ID: "338a8916-80d9-467c-a94a-7f61d04ef7d5" };
+    const env = {
+      JOBS_DATAVERSE_PREFIX: "sw",
+      JOBS_HOST_TENANT_ID: "338a8916-80d9-467c-a94a-7f61d04ef7d5",
+      JOBS_DATAVERSE_TENANT_ID: "11111111-2222-3333-4444-555555555555"
+    };
     expect(() => jobsConnection(env)).toThrow(JobsSetupRequired);
-    expect(() => jobsConnection({ ...env, JOBS_DATAVERSE_URL: "https://different.crm14.dynamics.com" })).toThrow(JobsSetupRequired);
-    expect(() => jobsConnection({ ...env, JOBS_DATAVERSE_CLIENT_ID: requestId, JOBS_DATAVERSE_CLIENT_SECRET: "@Microsoft.KeyVault(SecretUri=test)" })).toThrow(JobsSetupRequired);
-    expect(jobsConnection({ ...env, JOBS_DATAVERSE_CLIENT_ID: requestId, JOBS_DATAVERSE_CLIENT_SECRET: "fixture" }).origin).toBe("https://sw.crm14.dynamics.com");
+    for (const changed of [
+      { JOBS_DATAVERSE_URL: "https://different.crm14.dynamics.com" },
+      { JOBS_DATAVERSE_URL: "https://org5419d8b2.crm4.dynamics.com" },
+      { JOBS_DATAVERSE_TENANT_ID: "" },
+      { JOBS_DATAVERSE_TENANT_ID: "not-a-directory" },
+      { JOBS_DATAVERSE_TENANT_ID: "972e8de4-e365-43a3-99ec-c86a0cc249e8", JOBS_DATAVERSE_URL: "https://org5419d8b2.crm4.dynamics.com" }
+    ]) {
+      expect(() => jobsConnection({ ...env, ...changed, JOBS_DATAVERSE_CLIENT_ID: requestId,
+        JOBS_DATAVERSE_CLIENT_SECRET: "fixture" })).toThrow(JobsSetupRequired);
+    }
+    expect(() => jobsConnection({ ...env, JOBS_DATAVERSE_CLIENT_ID: requestId,
+      JOBS_DATAVERSE_CLIENT_SECRET: "@Microsoft.KeyVault(SecretUri=test)" })).toThrow(JobsSetupRequired);
+    const ready = jobsConnection({ ...env, JOBS_DATAVERSE_CLIENT_ID: requestId,
+      JOBS_DATAVERSE_CLIENT_SECRET: "fixture" });
+    expect(ready.origin).toBe("https://sw.crm14.dynamics.com");
+    expect(() => jobsConnection({ ...env, JOBS_DATAVERSE_TENANT_ID: "" })).toThrow(JobsSetupRequired);
+    expect(jobsConnection({ ...env, JOBS_HOST_TENANT_ID: env.JOBS_DATAVERSE_TENANT_ID }).origin)
+      .toBe("https://sw.crm14.dynamics.com");
   });
   it("coalesces checks and recovers after configuration is restored", async () => {
     let now = 0;

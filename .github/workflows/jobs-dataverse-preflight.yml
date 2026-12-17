@@ -1,0 +1,47 @@
+name: Jobs Dataverse configuration preflight
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/jobsDataverse.ts'
+      - 'tests/jobsWorkspace.test.ts'
+      - 'infra/main.bicep'
+      - 'infra/portal-api.bicep'
+      - '.github/workflows/deploy-azure-function.yml'
+      - '.github/workflows/jobs-dataverse-preflight.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Validate tenant and environment fail-closed tests
+        run: npx vitest run tests/jobsWorkspace.test.ts
+      - name: Type-check Azure Functions
+        run: npm run build:api
+      - name: Build deployment Bicep without Azure login or deployment
+        uses: azure/cli@v2
+        with:
+          inlineScript: |
+            set -euo pipefail
+            az bicep build --file infra/main.bicep --stdout > /dev/null
+            az bicep build --file infra/portal-api.bicep --stdout > /dev/null
+      - name: Verify end-to-end tenant parameter wiring
+        run: |
+          set -euo pipefail
+          grep -Fq 'param jobsDataverseTenantId string' infra/main.bicep
+          grep -Fq 'jobsDataverseTenantId: jobsDataverseTenantId' infra/main.bicep
+          grep -Fq "name: 'JOBS_DATAVERSE_TENANT_ID'" infra/portal-api.bicep
+          grep -Fq 'JOBS_DATAVERSE_TENANT_ID: ${{ vars.JOBS_DATAVERSE_TENANT_ID }}' .github/workflows/deploy-azure-function.yml
+          grep -Fq 'jobsDataverseTenantId=' .github/workflows/deploy-azure-function.yml
+          echo 'Jobs Dataverse target and explicit tenant ID wiring validated without provisioning.'

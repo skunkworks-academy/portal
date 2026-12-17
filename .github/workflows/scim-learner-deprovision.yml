@@ -1,0 +1,26 @@
+name: Learner SCIM deprovisioning gate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/skunkieAssessmentFunctions.ts'
+      - 'api/learnerPreferencesFunctions.ts'
+      - 'api/careerApplicationFunctions.ts'
+      - 'api/skunkieFunctions.ts'
+      - 'tests/scimLearnerRoutes.test.ts'
+      - 'tests/skunkieFunctions.test.ts'
+      - '.github/workflows/scim-learner-deprovision.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run tests/scimLearnerRoutes.test.ts tests/scimAccess.test.ts tests/skunkieFunctions.test.ts
+      - run: npm run build:api

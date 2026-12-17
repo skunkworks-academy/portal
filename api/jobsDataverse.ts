@@ -8,7 +8,8 @@ type TokenSource = (scope: string) => Promise<{ token: string }>;
 const unavailable = () => new HttpError(503, "The jobs database is unavailable. Please try again later.");
 
 const dynamicsOrigin = "https://sw.crm14.dynamics.com";
-const dynamicsTenant = "972e8de4-e365-43a3-99ec-c86a0cc249e8";
+// The Dataverse directory ID must be verified in the target Power Platform environment.
+// Do not confuse tenant IDs with partner, application, environment or listing IDs.
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 export class JobsSetupRequired extends HttpError {
@@ -18,14 +19,18 @@ export class JobsSetupRequired extends HttpError {
 export function jobsConnection(env: NodeJS.ProcessEnv) {
   const origin = (env.JOBS_DATAVERSE_URL || dynamicsOrigin).replace(/\/$/, "");
   const prefix = env.JOBS_DATAVERSE_PREFIX || "";
-  if (origin !== dynamicsOrigin || !/^[a-z][a-z0-9]{0,7}$/.test(prefix)) throw new JobsSetupRequired();
+  const tenantId = (env.JOBS_DATAVERSE_TENANT_ID || "").trim().toLowerCase();
+  // Fail closed unless both the dedicated URL and an explicitly verified tenant are supplied.
+  if (origin !== dynamicsOrigin || !/^[a-z][a-z0-9]{0,7}$/.test(prefix) || !uuid.test(tenantId)) {
+    throw new JobsSetupRequired();
+  }
   const clientId = env.JOBS_DATAVERSE_CLIENT_ID;
   const secret = env.JOBS_DATAVERSE_CLIENT_SECRET;
   if (clientId || secret) {
     if (!clientId || !uuid.test(clientId) || !secret || secret.startsWith("@Microsoft.KeyVault(")) throw new JobsSetupRequired();
-    return { origin, prefix, credential: new ClientSecretCredential(dynamicsTenant, clientId, secret) };
+    return { origin, prefix, credential: new ClientSecretCredential(tenantId, clientId, secret) };
   }
-  if (env.JOBS_HOST_TENANT_ID?.toLowerCase() !== dynamicsTenant) throw new JobsSetupRequired();
+  if (env.JOBS_HOST_TENANT_ID?.toLowerCase() !== tenantId) throw new JobsSetupRequired();
   return { origin, prefix, credential: new ManagedIdentityCredential() };
 }
 
