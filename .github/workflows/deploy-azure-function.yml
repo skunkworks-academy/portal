@@ -258,7 +258,8 @@ jobs:
             capture_scim > "$snapshot_dir/actual.json"
             jq -S . "$snapshot_dir/scim.json" > "$snapshot_dir/expected-normalized.json"
             jq -S . "$snapshot_dir/actual.json" > "$snapshot_dir/actual-normalized.json"
-            if ! cmp -s "$snapshot_dir/expected-normalized.json" "$snapshot_dir/actual-normalized.json"; then
+            if ! jq -e -s 'length == 2 and (.[0] | type == "object") and (.[1] | type == "object") and .[0] == .[1]' \
+              "$snapshot_dir/expected-normalized.json" "$snapshot_dir/actual-normalized.json" > /dev/null; then
               echo "::error::SCIM configuration changed during infrastructure deployment."
               exit 1
             fi
