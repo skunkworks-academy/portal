@@ -3,6 +3,20 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'api/academyLearnerMembership.ts'
+      - 'api/auth.ts'
+      - 'api/config.ts'
+      - 'api/lmsFunctions.ts'
+      - 'api/lmsDomain.ts'
+      - 'api/lmsCosmosStore.ts'
+      - 'api/scim*.ts'
+      - 'api/skunkieOrchestration*.ts'
+      - 'src/academy-tenant-policy.ts'
+      - 'tests/africaScimAcceptance.test.ts'
+      - 'tests/helpers/scimMemoryStore.ts'
+      - 'tests/scimAccess.test.ts'
+      - 'tests/learnerCapabilityRoutes.test.ts'
+      - 'tests/skunkieOrchestrationFunctions.test.ts'
       - 'api/skunkieAssessmentFunctions.ts'
       - 'api/learnerPreferencesFunctions.ts'
       - 'api/careerApplicationFunctions.ts'
@@ -22,5 +36,5 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npx vitest run tests/scimLearnerRoutes.test.ts tests/scimAccess.test.ts tests/skunkieFunctions.test.ts
+      - run: npm test -- tests/africaScimAcceptance.test.ts api/scim.test.ts tests/scimLearnerRoutes.test.ts tests/scimAccess.test.ts tests/skunkieFunctions.test.ts tests/learnerCapabilityRoutes.test.ts tests/skunkieOrchestrationFunctions.test.ts
       - run: npm run build:api
