@@ -19,3 +19,5 @@ import "./skunkieOrchestrationFunctions.js";
 
 // Read-only tenant integration metadata; disabled until explicitly configured.
 import "./integrationConnectionsFunctions.js";
+
+import "./partnerAccess.js";
