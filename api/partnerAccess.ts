@@ -9,7 +9,7 @@ const denied = () => new HttpError(403, "Approved partner membership required.")
 // Only the internal approval service may write approval and membership fields.
 export async function partnerScope(person: Awaited<ReturnType<typeof requireUser>>) {
   const oid = person.directoryObjectId;
-  if (!hasPortalRole(person, ["Portal.Partner"]) || !oid || !guid.test(oid) || !guid.test(person.tenantId)) throw denied();
+  if (!hasPortalRole(person, ["Portal.Partner"]) || !oid || !guid.test(oid) || !person.tenantId || !guid.test(person.tenantId)) throw denied();
   const origin = process.env.PARTNER_DATAVERSE_URL;
   const client = process.env.PARTNER_READER_CLIENT_ID;
   if (!origin || !/^https:\/\/[a-z0-9-]+\.crm[0-9]*\.dynamics\.com$/.test(origin) || !client || !guid.test(client))
@@ -22,12 +22,17 @@ export async function partnerScope(person: Awaited<ReturnType<typeof requireUser
   url.searchParams.set("$top","2");
   const response = await fetch(url,{headers:{Authorization:"Bearer "+token.token,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000)});
   if (!response.ok) throw new Error("Partner lookup unavailable");
-  const data = await response.json();
+  const record = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === "object" && !Array.isArray(value);
+  const data: unknown = await response.json();
+  if (!record(data)) throw denied();
   if (!Array.isArray(data.value) || data.value.length !== 1 || data["@odata.nextLink"]) throw denied();
-  const org = data.value[0]?.sw_Organisation;
-  if (!org || org.statecode !== 0 || org.sw_approved !== true || !guid.test(org.sw_partnerid) ||
+  const membership: unknown = data.value[0];
+  if (!record(membership)) throw denied();
+  const org = membership.sw_Organisation;
+  if (!record(org) || typeof org.sw_partnerid !== "string" || org.statecode !== 0 || org.sw_approved !== true || !guid.test(org.sw_partnerid) ||
       typeof org.sw_approvalid !== "string" || !org.sw_approvalid.trim()) throw denied();
-  return {organisationId:String(org.sw_partnerid), name:String(org.sw_name || "")};
+  return {organisationId:String(org.sw_partnerid), name:typeof org.sw_name === "string" ? org.sw_name : ""};
 }
 
 app.http("partnerAccess", {
