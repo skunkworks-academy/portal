@@ -20,7 +20,7 @@ export async function partnerScope(person: Awaited<ReturnType<typeof requireUser
   url.searchParams.set("$select","sw_partnermembershipid");
   url.searchParams.set("$expand","sw_Organisation($select=sw_partnerid,sw_name,sw_approved,sw_approvalid,statecode)");
   url.searchParams.set("$top","2");
-  const response = await fetch(url,{headers:{Authorization:"Bearer "+token.token,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000)});
+  const response = await fetch(url,{headers:{Authorization:"Bearer "+token.token,Accept:"application/json","Cache-Control":"no-store"},redirect:"error",signal:AbortSignal.timeout(8000)});
   if (!response.ok) throw new Error("Partner lookup unavailable");
   const record = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === "object" && !Array.isArray(value);
