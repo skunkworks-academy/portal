@@ -195,3 +195,7 @@ export const portalApi = {
     auth: { instance: IPublicClientApplication; account: AccountInfo }
   ) => request<OnboardingTask>(`/staff/tasks/${id}`, { method: "PATCH", body: JSON.stringify(payload) }, auth)
 };
+
+export function partnerAccess(auth: LmsAuth) {
+  return request<{organisation:string}>("/partner/access", {method:"GET",cache:"no-store"}, auth);
+}
