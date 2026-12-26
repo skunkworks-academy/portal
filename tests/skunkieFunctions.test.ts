@@ -195,3 +195,38 @@ describe("Faculty tutor routing", () => {
     expect(JSON.parse(String(send.mock.calls[0][1]?.body)).messages[0].content).toContain("Academy jobs companion");
   });
 });
+
+
+describe("Skunky course-scoped access gate", () => {
+  const courseId = "SKW-BEG-AI-101";
+  it("authorizes the verified principal and course before reserving or dispatching", async () => {
+    const order: string[] = [];
+    const requireCourseAccess = vi.fn(async () => { order.push("access"); });
+    ledger.reserve.mockImplementation(async () => { order.push("reserve"); return { reservation, mayDispatch: true, budget: full }; });
+    send.mockImplementation(async () => { order.push("provider"); return Response.json(validResponse()); });
+    const guarded = createSkunkieHandlers({ authenticate, settings, budget: () => ledger, send, requireCourseAccess });
+    const result = await guarded.chat(request({ message: "Help me learn", subject: "forged", context: { tutor: "zero", courseId: courseId.toLowerCase() } }), context);
+    expect(result.status).toBe(200);
+    expect(requireCourseAccess).toHaveBeenCalledWith(courseId, principal);
+    expect(order).toEqual(["access", "reserve", "provider"]);
+  });
+  it.each([403, 404, 503])("fails closed with HTTP%s before spending allowance", async status => {
+    const requireCourseAccess = vi.fn(async () => { throw new HttpError(status, "Course access unavailable."); });
+    const guarded = createSkunkieHandlers({ authenticate, settings, budget: () => ledger, send, requireCourseAccess });
+    expect((await guarded.chat(request({ message: "Help", context: { courseId } }), context)).status).toBe(status);
+    expect(ledger.reserve).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled();
+  });
+  it.each([null, 42, {}, "", " ", "x".repeat(129)])("rejects invalid course identifier %j", async invalid => {
+    const requireCourseAccess = vi.fn(async () => {});
+    const guarded = createSkunkieHandlers({ authenticate, settings, budget: () => ledger, send, requireCourseAccess });
+    expect((await guarded.chat(request({ message: "Help", context: { courseId: invalid } }), context)).status).toBe(400);
+    expect(requireCourseAccess).not.toHaveBeenCalled(); expect(ledger.reserve).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled();
+  });
+  it("preserves general tutor chat and rejects course context in jobs mode", async () => {
+    const requireCourseAccess = vi.fn(async () => {});
+    const guarded = createSkunkieHandlers({ authenticate, settings, budget: () => ledger, send, requireCourseAccess });
+    expect((await guarded.chat(request({ message: "Help", context: { tutor: "zero" } }), context)).status).toBe(200);
+    expect((await guarded.chat(request({ message: "Help", context: { mode: "jobs", courseId } }), context)).status).toBe(400);
+    expect(requireCourseAccess).not.toHaveBeenCalled(); expect(send).toHaveBeenCalledTimes(1);
+  });
+});

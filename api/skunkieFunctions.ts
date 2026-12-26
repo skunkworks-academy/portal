@@ -6,6 +6,7 @@ import { app, type HttpRequest, type InvocationContext } from "@azure/functions"
 import { requireUser, hasPortalRole, portalRoleFromPrincipal, type Principal } from "./auth.js";
 import { CosmosLmsStore } from "./lmsCosmosStore.js";
 import { requireActiveScimUser } from "./scimAccess.js";
+import { resolveCourseAccess } from "./enrolmentService.js";
 import { privateFailure as failure, privateJson as json, readJson, HttpError } from "./http.js";
 import { isSkunkieConfigured, isSkunkieBudgetStorageConfigured, SKUNKIE_MAX_INPUT_TOKENS, SKUNKIE_MAX_OUTPUT_TOKENS, SKUNKIE_MODEL_VERSION } from "./skunkieReadiness.js";
 import { createSkunkieBudgetService, SKUNKIE_BUDGET_MODEL, skunkieTokenCostNanos, type SkunkieBudgetService, type SkunkieBudgetSnapshot } from "./skunkieBudget.js";
@@ -38,6 +39,13 @@ function messagesFromPayload(value: unknown) {
   const jobs = page.mode === "jobs";
   const tutor = page.tutor === undefined ? "skunky" : page.tutor;
   if (!isTutorId(tutor) || (jobs && page.tutor !== undefined)) throw new HttpError(400, "Unknown faculty tutor.");
+  let courseId: string | undefined;
+  if (page.courseId !== undefined) {
+    if (jobs || typeof page.courseId !== "string" || !page.courseId.trim() || page.courseId.length > 128) {
+      throw new HttpError(400, "Invalid course context.");
+    }
+    courseId = page.courseId.trim().toUpperCase();
+  }
   const pageContext = !jobs && tutor === "skunky"
     ? [page.title, page.heading, page.path].filter(item => typeof item === "string").join(" | ").slice(0, 1200) : "";
   const systemPrompt = [
@@ -51,7 +59,7 @@ function messagesFromPayload(value: unknown) {
     "You cannot take actions, inspect accounts or access external systems."
   ].join("\n");
   const question = pageContext ? `Portal page data: ${JSON.stringify(pageContext)}\nLearner question: ${message}` : message;
-  return { tutor: page.tutor, messages: [{ role: "system", content: systemPrompt }, ...history, { role: "user", content: question }] };
+  return { tutor: page.tutor, courseId, messages: [{ role: "system", content: systemPrompt }, ...history, { role: "user", content: question }] };
 }
 
 type Dependencies = {
@@ -60,6 +68,7 @@ type Dependencies = {
   budget: () => Pick<SkunkieBudgetService, "read" | "reserve" | "settle">;
   send: typeof fetch;
   requireProvisioned: (principal: Principal) => Promise<void>;
+  requireCourseAccess: (courseId: string, principal: Principal) => Promise<void>;
 };
 async function requireProvisionedSkunkieLearner(principal: Principal): Promise<void> {
   // A staged, explicitly enabled identity gate. Existing public student
@@ -93,7 +102,13 @@ async function settleVerifiedUsage(
 export function createSkunkieHandlers(overrides: Partial<Dependencies> = {}) {
   const dependencies: Dependencies = { authenticate: requireUser, settings: process.env,
     budget: () => createSkunkieBudgetService(), send: fetch,
-    requireProvisioned: requireProvisionedSkunkieLearner, ...overrides };
+    requireProvisioned: requireProvisionedSkunkieLearner,
+    requireCourseAccess: async (courseId, principal) => {
+      const access = await resolveCourseAccess(courseId, principal);
+      if (!access.allowed || access.courseId !== courseId || access.learnerId !== principal.subject) {
+        throw new HttpError(403, "Course access is required.");
+      }
+    }, ...overrides };
   const status = async (request: HttpRequest) => {
     try {
       const principal = await dependencies.authenticate(request);
@@ -114,9 +129,12 @@ export function createSkunkieHandlers(overrides: Partial<Dependencies> = {}) {
       const principal = await dependencies.authenticate(request);
       if (!eligible(principal)) throw new HttpError(403, "A Student account is required for the monthly Skunky allowance.");
       await dependencies.requireProvisioned(principal);
-      const { messages, tutor } = messagesFromPayload(await readJson<unknown>(request));
+      const { messages, tutor, courseId } = messagesFromPayload(await readJson<unknown>(request));
       const settings = dependencies.settings;
       if (!isSkunkieConfigured(settings)) throw new HttpError(503, "The Skunky AI service has not been configured.");
+      // Course-scoped chat must pass the existing enrolment gate before reserving
+      // AI allowance or dispatching a provider request. No private material is retrieved here.
+      if (courseId !== undefined) await dependencies.requireCourseAccess(courseId, principal);
       const ledger = dependencies.budget();
       let hold;
       try {
