@@ -4,7 +4,7 @@
  */
 export const companionRegistry = [
   { id: "networking", name: "Networking", keywords: ["network", "networking", "networks", "subnet", "subnets", "subnetting", "routing", "router", "routers", "switch", "switches", "vlan", "vlans", "cisco", "tcp", "ip address"] },
-  { id: "cybersecurity", name: "Cybersecurity", keywords: ["security", "cyber", "cybersecurity", "cyber security", "soc", "siem", "incident", "forensic", "comptia", "pentest"] },
+  { id: "cybersecurity", name: "Cybersecurity", keywords: ["security", "cyber", "cybersecurity", "soc", "siem", "incident", "forensic", "comptia", "pentest"] },
   { id: "artificial-intelligence", name: "AI & Data", keywords: ["machine learning", "artificial intelligence", "generative ai", "prompt", "data science", "neural", "llm"] },
   { id: "cloud", name: "Cloud", keywords: ["cloud", "azure", "aws", "gcp", "kubernetes", "container", "devops"] },
   { id: "ibm", name: "IBM Technologies", keywords: ["ibm", "aix", "power systems", "storage scale", "filenet", "maximo", "datapower"] },
