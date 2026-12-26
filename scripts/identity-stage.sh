@@ -24,12 +24,13 @@ done
 for args in "group" "functionapp" "storage"; do
   case "$args" in
     group) tag=$(az group show -n "$IDENTITY_STAGE_RG" --query 'tags.identityRollout' -o tsv);;
-    functionapp) tag=$(az functionapp show -g "$IDENTITY_STAGE_RG" -n "$IDENTITY_STAGE_FUNCTION" --query 'tags.identityRollout' -o tsv);;
+    functionapp) tag=$(az resource show -g "$IDENTITY_STAGE_RG" -n "$IDENTITY_STAGE_FUNCTION" --resource-type Microsoft.Web/sites --query 'tags.identityRollout' -o tsv);;
     storage) tag=$(az storage account show -g "$IDENTITY_STAGE_RG" -n "$IDENTITY_STAGE_STORAGE" --query 'tags.identityRollout' -o tsv);;
   esac
   [[ "$tag" == academy-staging ]] || { echo "Staging isolation tag missing: $args" >&2; exit 1; }
 done
-principal=$(az functionapp identity show -g "$IDENTITY_STAGE_RG" -n "$IDENTITY_STAGE_FUNCTION" --query principalId -o tsv)
+# Use ARM metadata reads only; the preflight must not need publishing credentials.
+principal=$(az resource show -g "$IDENTITY_STAGE_RG" -n "$IDENTITY_STAGE_FUNCTION" --resource-type Microsoft.Web/sites --query identity.principalId -o tsv)
 [[ -n "$principal" ]]
 storage_id=$(az storage account show -g "$IDENTITY_STAGE_RG" -n "$IDENTITY_STAGE_STORAGE" --query id -o tsv)
 az role assignment list --assignee "$principal" --scope "$storage_id" --include-inherited --query "[?roleDefinitionName=='Storage Table Data Contributor']" -o json | jq -e 'length>0' >/dev/null
