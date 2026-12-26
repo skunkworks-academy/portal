@@ -20,6 +20,8 @@ describe("Skunky advisory routing", () => {
   it("falls back to assessment for unknown or conflicting requests", () => {
     expect(routeLearningGoal("").nextAction).toBe("assess");
     expect(routeLearningGoal("help with cloud and security").companionId).toBeNull();
+    expect(routeLearningGoal("I want to learn cloud azure and cyber security").companionId).toBeNull();
+    expect(routeLearningGoal("cyber security with Azure and AWS").nextAction).toBe("assess");
   });
   it("registers unique specialist ids", () => {
     expect(new Set(companionRegistry.map((item) => item.id)).size).toBe(companionRegistry.length);
