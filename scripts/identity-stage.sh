@@ -33,8 +33,10 @@ done
 principal=$(az resource show -g "$IDENTITY_STAGE_RG" -n "$IDENTITY_STAGE_FUNCTION" --resource-type Microsoft.Web/sites --query identity.principalId -o tsv)
 [[ -n "$principal" ]]
 storage_id=$(az storage account show -g "$IDENTITY_STAGE_RG" -n "$IDENTITY_STAGE_STORAGE" --query id -o tsv)
-az role assignment list --assignee "$principal" --scope "$storage_id" --include-inherited --query "[?roleDefinitionName=='Storage Table Data Contributor']" -o json | jq -e 'length>0' >/dev/null
+az role assignment list --assignee-object-id "$principal" --fill-principal-name false --scope "$storage_id" --include-inherited --query "[?roleDefinitionName=='Storage Table Data Contributor']" -o json | jq -e 'length>0' >/dev/null
+echo "PASS: staging storage role assignment verified by principal object ID."
 # Do not grant rights or create an app on the operator's behalf.
+echo "Checking dedicated staging sign-in application metadata..."
 app=$(az ad app show --id "$IDENTITY_STAGE_APP_ID" -o json)
 echo "$app" | jq -e '.signInAudience=="AzureADMyOrg" and ((.tags // []) | index("academy-identity-staging") != null)' >/dev/null
 echo "$app" | jq -e '(.web.redirectUris // []) | all(test("^https://(jobs|portal)-identity-staging[.]skunkworksacademy[.]com/auth/callback$"))' >/dev/null
