@@ -3,7 +3,7 @@
 # No resource creation, credential creation, DNS edits or production fallbacks.
 set -euo pipefail
 mode="${1:-preflight}"
-for name in IDENTITY_STAGE_SUBSCRIPTION IDENTITY_STAGE_TENANT IDENTITY_STAGE_RG IDENTITY_STAGE_FUNCTION IDENTITY_STAGE_STORAGE IDENTITY_STAGE_APP_ID IDENTITY_STAGE_ORIGIN IDENTITY_STAGE_PROPERTY IDENTITY_STAGE_TABLE_PREFIX; do
+for name in IDENTITY_STAGE_SUBSCRIPTION IDENTITY_STAGE_TENANT IDENTITY_STAGE_RG IDENTITY_STAGE_FUNCTION IDENTITY_STAGE_STORAGE IDENTITY_STAGE_APP_ID IDENTITY_STAGE_APP_OBJECT_ID IDENTITY_STAGE_ORIGIN IDENTITY_STAGE_PROPERTY IDENTITY_STAGE_TABLE_PREFIX; do
   [[ -n "${!name:-}" ]] || { echo "Missing staging configuration: $name" >&2; exit 1; }
 done
 [[ "$mode" == preflight || "$mode" == register-callback || "$mode" == deploy ]] || exit 2
@@ -14,7 +14,8 @@ done
 [[ "$IDENTITY_STAGE_PROPERTY" == jobs-staging || "$IDENTITY_STAGE_PROPERTY" == portal-staging ]]
 [[ "$IDENTITY_STAGE_ORIGIN" == "https://${IDENTITY_STAGE_PROPERTY%-staging}-identity-staging.skunkworksacademy.com" ]]
 [[ "$IDENTITY_STAGE_TABLE_PREFIX" =~ ^SwaStage[A-Za-z0-9]{0,20}$ ]]
-[[ "$IDENTITY_STAGE_APP_ID" =~ ^[a-fA-F0-9-]{36}$ ]]
+uuid_pattern="^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"
+[[ "$IDENTITY_STAGE_APP_ID" =~ $uuid_pattern && "$IDENTITY_STAGE_APP_OBJECT_ID" =~ $uuid_pattern ]]
 # Explicitly reject existing portal SPA and production names.
 [[ "$IDENTITY_STAGE_APP_ID" != e22672ae-61a6-434e-b135-3360557819ec ]]
 [[ "$IDENTITY_STAGE_APP_ID" != 21f093b0-e91a-4f62-ad71-2dee1e0cbc20 ]]
@@ -37,8 +38,10 @@ az role assignment list --assignee-object-id "$principal" --fill-principal-name 
 echo "PASS: staging storage role assignment verified by principal object ID."
 # Do not grant rights or create an app on the operator's behalf.
 echo "Checking dedicated staging sign-in application metadata..."
-app=$(az ad app show --id "$IDENTITY_STAGE_APP_ID" -o json)
-echo "$app" | jq -e '.signInAudience=="AzureADMyOrg" and ((.tags // []) | index("academy-identity-staging") != null)' >/dev/null
+## Query the exact application object, not a tenant-wide application enumeration.
+app_url="https://graph.microsoft.com/v1.0/applications/$IDENTITY_STAGE_APP_OBJECT_ID?\$select=id,appId,signInAudience,tags,web"
+app=$(az rest --method GET --url "$app_url" -o json)
+echo "$app" | jq -e --arg oid "$IDENTITY_STAGE_APP_OBJECT_ID" --arg client "$IDENTITY_STAGE_APP_ID" '.id==$oid and .appId==$client and .signInAudience=="AzureADMyOrg" and ((.tags // []) | index("academy-identity-staging") != null)' >/dev/null
 echo "$app" | jq -e '(.web.redirectUris // []) | all(test("^https://(jobs|portal)-identity-staging[.]skunkworksacademy[.]com/auth/callback$"))' >/dev/null
 callback="$IDENTITY_STAGE_ORIGIN/auth/callback"
 if ! echo "$app" | jq -e --arg callback "$callback" '(.web.redirectUris // []) | index($callback)!=null' >/dev/null; then
@@ -49,7 +52,7 @@ if ! echo "$app" | jq -e --arg callback "$callback" '(.web.redirectUris // []) |
   oid=$(echo "$app" | jq -er '.id')
   body=$(echo "$app" | jq -c --arg callback "$callback" '{web:{redirectUris:((.web.redirectUris // [])+[$callback]|unique)}}')
   az rest --method PATCH --url "https://graph.microsoft.com/v1.0/applications/$oid" --body "$body" --output none
-  az ad app show --id "$IDENTITY_STAGE_APP_ID" --query web.redirectUris -o json | jq -e --arg c "$callback" 'index($c)!=null' >/dev/null
+  az rest --method GET --url "$app_url" -o json | jq -e --arg c "$callback" '(.web.redirectUris // []) | index($c)!=null' >/dev/null
 fi
 echo "PASS: isolated staging target, managed identity role and exact confidential callback."
 [[ "$mode" == deploy ]] || exit 0
