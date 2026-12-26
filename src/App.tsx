@@ -16,7 +16,8 @@ import {
   portalSupportedAccountTypes,
   skunkworksTenantId
 } from "./authConfig";
-import { portalApi } from "./api";
+import { PortalApiError } from "./api-error";
+import { partnerAccess, portalApi } from "./api";
 import { isAcademyLearnerTenant } from "./academy-tenant-policy";
 import { classRegistrationFailureMessage, classRegistrationResultFeedback, type ClassRegistrationFeedback } from "./class-registration-ui";
 import { loadingServices, resolveAvailability, type PortalServiceAvailability } from "./service-availability";
@@ -148,7 +149,8 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
   const requestedAccountPage = new URLSearchParams(window.location.search).get("account");
   const accountPage = requestedAccountPage === "profile" || requestedAccountPage === "settings" ? requestedAccountPage : null;
   const jobsPage = isJobsPage();
-  const independentPage = Boolean(accountPage || jobsPage);
+  const partnerPage = new URLSearchParams(window.location.search).get("workspace") === "partner";
+  const independentPage = Boolean(accountPage || jobsPage || partnerPage);
   const [roleChoice, setRoleChoice] = useState<{ role: PortalRole; accountId: string | null } | null>(() => {
     try {
       const role = localStorage.getItem("portalRoleOverride");
@@ -479,6 +481,12 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
       }
     };
   }, [activeRole, profile?.name, accountKey, instance, availableRoles.join(",")]);
+
+  if (partnerPage) return <main id="main" className="portal-main">
+    <h1>Partner portal</h1>
+    {auth ? <PartnerAccess key={accountKey} auth={auth} logout={() => void signOut()} /> :
+      <button type="button" onClick={() => void instance.loginRedirect({...loginRequest,redirectStartPage:window.location.origin+"/?workspace=partner"})}>Sign in with your partner account</button>}
+  </main>;
 
   if (!profile) {
     return <PortalLanding jobs={jobsPage} startupNotice={startupNotice} onSignIn={() => jobsPage ? instance.loginRedirect({ ...loginRequest, redirectStartPage: window.location.origin + "/?workspace=jobs" }) : signIn("Student")} onRegister={() => signIn("Student")} />;
@@ -910,4 +918,27 @@ function RecordList({ empty, records }: { empty: string; records: Array<{ id: st
       ))}
     </div>
   );
+}
+
+function PartnerAccess({auth,logout}:{auth:Parameters<typeof partnerAccess>[0];logout:()=>void}) {
+  const {instance,account}=auth;
+  const [message,setMessage]=useState("Checking partner access…");
+  const [attempt,retry]=useState(0);
+  useEffect(()=>{
+    let current=true;
+    setMessage("Checking partner access…");
+    partnerAccess({instance,account}).then(result=>{
+      if(current) setMessage(result.organisation ? "Approved organisation · "+result.organisation : "Organisation name unavailable.");
+    }).catch((error:unknown)=>{
+      if(current) setMessage(error instanceof PortalApiError && error.status===403 ?
+        "Access denied. An approved organisation and active membership are required." :
+        error instanceof PortalApiError && error.status===401 ? "Please sign out and sign in again." :
+        "Partner access is temporarily unavailable. Please try again.");
+    });
+    return ()=>{current=false};
+  },[instance,account,attempt]);
+  return <section><p role="status">{message}</p>
+    <button type="button" onClick={()=>retry(n=>n+1)}>Check again</button>
+    <button type="button" onClick={logout}>Sign out</button>
+  </section>;
 }
