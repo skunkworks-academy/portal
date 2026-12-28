@@ -50,12 +50,12 @@ function courseSourceReferences(value: unknown): CourseSourceReference[] {
         typeof source.id !== "string" || source.id.length > 128 ||
         typeof source.title !== "string" || !source.title.trim() || source.title.length > 200) return [];
     if (source.kind === "lesson" && source.mediaType !== "pdf" && source.mediaType !== "video") return [];
+    if (source.kind === "course") return [{
+      kind: "course", courseId: source.courseId, id: source.id, title: source.title
+    }];
     return [{
-      kind: source.kind,
-      courseId: source.courseId,
-      id: source.id,
-      title: source.title,
-      ...(source.kind === "lesson" ? { mediaType: source.mediaType as "pdf" | "video" } : {})
+      kind: "lesson", courseId: source.courseId, id: source.id, title: source.title,
+      mediaType: source.mediaType as "pdf" | "video"
     }];
   }).slice(0, 41);
 }
