@@ -204,12 +204,12 @@ describe("Skunkie course-grounded chat", () => {
     lessons: [{ id: "lesson-01", title: "Model evaluation", mediaType: "pdf" as const }],
     truncated: false
   };
-  const accessFor = (overrides: Record<string, unknown> = {}) => ({
-    allowed: true as const, courseId, learnerId: principal.subject, learnerTenantId: principal.tenantId,
-    enrolmentId: "verified-enrolment", enrolmentStatus: "active", ...overrides
+  const accessFor = (learnerTenantId = principal.tenantId) => ({
+    allowed: true as const, courseId, learnerId: principal.subject, learnerTenantId,
+    enrolmentId: "verified-enrolment", enrolmentStatus: "active" as const
   });
 
-  it("loads selected real LMS outline metadata after both access checks and before budget or provider", async () => {
+  it("loads selected authorised LMS outline metadata after both access checks and before budget or provider", async () => {
     const order: string[] = [];
     const resolveCourseAccess = vi.fn(async () => { order.push("entitlement"); return accessFor(); });
     const loadCourseGrounding = vi.fn(async () => { order.push("lms"); return grounding; });
@@ -234,7 +234,7 @@ describe("Skunkie course-grounded chat", () => {
   });
 
   it("rejects a different tenant even when the subject and entitlement status match", async () => {
-    const resolveCourseAccess = vi.fn(async () => accessFor({ learnerTenantId: "another-tenant" }));
+    const resolveCourseAccess = vi.fn(async () => accessFor("another-tenant"));
     const loadCourseGrounding = vi.fn(async () => grounding);
     const guarded = createSkunkieHandlers({ authenticate, settings, budget: () => ledger, send, resolveCourseAccess, loadCourseGrounding });
     expect((await guarded.chat(request({ message: "Help", context: { courseId } }), context)).status).toBe(403);
