@@ -51,10 +51,10 @@ function courseSourceReferences(value: unknown): CourseSourceReference[] {
         typeof source.title !== "string" || !source.title.trim() || source.title.length > 200) return [];
     if (source.kind === "lesson" && source.mediaType !== "pdf" && source.mediaType !== "video") return [];
     if (source.kind === "course") return [{
-      kind: "course", courseId: source.courseId, id: source.id, title: source.title
+      kind: "course" as const, courseId: source.courseId, id: source.id, title: source.title
     }];
     return [{
-      kind: "lesson", courseId: source.courseId, id: source.id, title: source.title,
+      kind: "lesson" as const, courseId: source.courseId, id: source.id, title: source.title,
       mediaType: source.mediaType as "pdf" | "video"
     }];
   }).slice(0, 41);
@@ -156,6 +156,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   const [courseOptions, setCourseOptions] = useState<CourseOption[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [courseLoading, setCourseLoading] = useState(false);
+  const [courseRequested, setCourseRequested] = useState(false);
   const [courseError, setCourseError] = useState("");
   const [guideMessages, setGuideMessages] = useState<ChatMessage[]>([{ role: "assistant", content: "What are you working on in your job search? Ask about vacancies, CVs, interviews, pay or following up." }]);
   const [useJobsAi, setUseJobsAi] = useState(false);
@@ -237,7 +238,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   }, [visibleMessages, open, suppressed]);
 
   useEffect(() => {
-    if (!open || jobs) return;
+    if (!open || jobs || !courseRequested) return;
     let cancelled = false;
     const controller = new AbortController();
     setCourseLoading(true); setCourseError("");
@@ -267,7 +268,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
       }
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [open, jobs, instance, account]);
+  }, [open, jobs, courseRequested, instance, account]);
 
   useEffect(() => {
     if (!open) return;
@@ -418,13 +419,13 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
       }}>{guided ? "Switch to Azure AI chat" : "Switch to the career guide"}</button></div>}
       {!jobs && <div className="skunkie__course-context">
         <label htmlFor="skunkie-course-context">Course context</label>
-        <select id="skunkie-course-context" aria-label="Course context" value={selectedCourseId} disabled={busy || courseLoading} onChange={event => changeCourse(event.target.value)}>
+        <select id="skunkie-course-context" aria-label="Course context" value={selectedCourseId} disabled={busy || courseLoading} onFocus={() => setCourseRequested(true)} onChange={event => changeCourse(event.target.value)}>
           <option value="">{courseLoading ? "Loading enrolled courses…" : "General chat"}</option>
           {courseOptions.map(course => <option key={course.id} value={course.id}>{course.title}</option>)}
         </select>
-        {courseError ? <p role="status">{courseError}</p> : !courseLoading && courseOptions.length === 0 ? <p>No authorised course enrolments were returned.</p> : null}
+        {courseError ? <p role="status">{courseError}</p> : !courseLoading && courseRequested && courseOptions.length === 0 ? <p>No authorised course enrolments were returned.</p> : !courseRequested ? <p>Choose a course to load your enrolments.</p> : null}
       </div>}
-      <p id="skunkie-processing" className="skunkie__notice">{guided ? "Career guide. Your typed questions stay in this browser. Choose an exercise or ask a question below." : specialist ? "When you send, Azure AI processes your message, tutor choice, recent chat and selected course context globally. Microphone input is a separate browser feature." : "When you send, Azure AI processes your message, recent chat and page/course context globally. Microphone input is a separate browser feature."}</p>
+      <p id="skunkie-processing" className="skunkie__notice">{guided ? "Career guide. Your typed questions stay in this browser. Choose an exercise or ask a question below." : specialist ? "When you send, Azure AI processes your message, tutor choice and recent chat with this tutor globally. Selected course context is included when chosen. Microphone input is a separate browser feature." : "When you send, Azure AI processes your message, recent chat history and page context globally. Selected course context is included when chosen. Microphone input is a separate browser feature."}</p>
       {guided && <div className="skunkie__quick-actions" aria-label="Guided career exercises">{Object.keys(careerExercises).map(label =>
         <button type="button" key={label} disabled={busy} onClick={() => guide(label)}>{label}</button>)}</div>}
       {!jobs && <div className="skunkie__quick-actions" aria-label="Suggested prompts">{tutor.prompts.map(prompt => <button key={prompt} type="button" onClick={() => setInput(prompt)}>{prompt}</button>)}</div>}
