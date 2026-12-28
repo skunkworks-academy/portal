@@ -111,7 +111,7 @@ describe("avatar-first Skunky", () => {
   it("offers only enrolled LMS courses and renders server-returned source references", async () => {
     const selectedCourseId = "course-real-1";
     const lessonId = "lesson-real-1";
-    const fetch = vi.fn(async (url: string) => {
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
       if (url.endsWith("/skunkie/status")) return new Response(JSON.stringify({ available: true, budget: allowance() }));
       if (url.endsWith("/lms/me/courses")) return new Response(JSON.stringify([
         { id: selectedCourseId, title: "Published learner course", status: "published" },
