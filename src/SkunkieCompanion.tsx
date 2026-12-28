@@ -42,22 +42,24 @@ function enrolledCourseOptions(courses: unknown, enrolments: unknown): CourseOpt
 }
 function courseSourceReferences(value: unknown): CourseSourceReference[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap(item => {
-    if (!item || typeof item !== "object") return [];
+  const references: CourseSourceReference[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
     const source = item as Record<string, unknown>;
     if ((source.kind !== "course" && source.kind !== "lesson") ||
         typeof source.courseId !== "string" || source.courseId.length > 128 ||
         typeof source.id !== "string" || source.id.length > 128 ||
-        typeof source.title !== "string" || !source.title.trim() || source.title.length > 200) return [];
-    if (source.kind === "lesson" && source.mediaType !== "pdf" && source.mediaType !== "video") return [];
-    if (source.kind === "course") return [{
-      kind: "course" as const, courseId: source.courseId, id: source.id, title: source.title
-    }];
-    return [{
-      kind: "lesson" as const, courseId: source.courseId, id: source.id, title: source.title,
-      mediaType: source.mediaType as "pdf" | "video"
-    }];
-  }).slice(0, 41);
+        typeof source.title !== "string" || !source.title.trim() || source.title.length > 200) continue;
+    if (source.kind === "course") {
+      references.push({ kind: "course", courseId: source.courseId, id: source.id, title: source.title });
+    } else if (source.mediaType === "pdf" || source.mediaType === "video") {
+      references.push({
+        kind: "lesson", courseId: source.courseId, id: source.id, title: source.title,
+        mediaType: source.mediaType
+      });
+    }
+  }
+  return references.slice(0, 41);
 }
 function monthlyAllowance(value: unknown): MonthlyAllowance | null {
   if (!value || typeof value !== "object") return null;
