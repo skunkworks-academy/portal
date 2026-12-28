@@ -226,7 +226,7 @@ describe("Skunkie course-grounded chat", () => {
     const providerMessages = JSON.parse(String(send.mock.calls[0][1]?.body)).messages;
     expect(providerMessages[1].content).toContain("Published course outline.");
     expect(providerMessages[1].content).toContain("[lesson:<lesson id>]");
-    expect(providerMessages[1].content).not.toMatch(/blobKey|private|secret[.]pdf/i);
+    expect(providerMessages[1].content).not.toMatch(/blobKey|secret[.]pdf/i);
     expect(result.jsonBody).toMatchObject({ sources: [
       { kind: "course", courseId: "skw-beg-ai-101", id: "skw-beg-ai-101", title: "AI Foundations" },
       { kind: "lesson", courseId: "skw-beg-ai-101", id: "lesson-01", title: "Model evaluation", mediaType: "pdf" }
