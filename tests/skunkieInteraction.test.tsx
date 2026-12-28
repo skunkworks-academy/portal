@@ -135,6 +135,8 @@ describe("avatar-first Skunky", () => {
     click("Open Skunky AI learning companion");
     await act(async () => {});
     const selector = host.querySelector<HTMLSelectElement>("#skunkie-course-context")!;
+    act(() => selector.focus());
+    await act(async () => {});
     expect([...selector.options].map(option => option.value)).toContain(selectedCourseId);
     expect([...selector.options].map(option => option.value)).not.toContain("course-not-enrolled");
     act(() => {
