@@ -204,9 +204,9 @@ describe("Skunkie course-grounded chat", () => {
     lessons: [{ id: "lesson-01", title: "Model evaluation", mediaType: "pdf" as const }],
     truncated: false
   };
-  const accessFor = (learnerTenantId = principal.tenantId) => ({
-    allowed: true as const, courseId, learnerId: principal.subject, learnerTenantId,
-    enrolmentId: "verified-enrolment", enrolmentStatus: "active" as const
+  const accessFor = (tenantId: string = principal.tenantId ?? "") => ({
+    allowed: true as const, courseId, learnerId: principal.subject, learnerTenantId: tenantId,
+    enrolmentId: "verified-enrolment", enrolmentStatus: "active" as const, returnUrl: undefined
   });
 
   it("loads selected authorised LMS outline metadata after both access checks and before budget or provider", async () => {
