@@ -108,6 +108,47 @@ describe("avatar-first Skunky", () => {
     expect(host.querySelector("textarea")?.getAttribute("aria-describedby")).toContain("skunkie-processing");
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/chat"))).toBe(false);
   });
+  it("offers only enrolled LMS courses and renders server-returned source references", async () => {
+    const selectedCourseId = "course-real-1";
+    const lessonId = "lesson-real-1";
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith("/skunkie/status")) return new Response(JSON.stringify({ available: true, budget: allowance() }));
+      if (url.endsWith("/lms/me/courses")) return new Response(JSON.stringify([
+        { id: selectedCourseId, title: "Published learner course", status: "published" },
+        { id: "course-not-enrolled", title: "Another published course", status: "published" }
+      ]));
+      if (url.endsWith("/lms/me/enrolments")) return new Response(JSON.stringify([
+        { courseId: selectedCourseId, status: "active" }
+      ]));
+      if (url.endsWith("/skunkie/chat")) return new Response(JSON.stringify({
+        reply: "The outline introduces model evaluation.",
+        budget: allowance(),
+        sources: [
+          { kind: "course", courseId: selectedCourseId, id: selectedCourseId, title: "Published learner course" },
+          { kind: "lesson", courseId: selectedCourseId, id: lessonId, title: "Model evaluation", mediaType: "pdf" }
+        ]
+      }));
+      return new Response("{}", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    await render(<SkunkieCompanion />);
+    click("Open Skunky AI learning companion");
+    await act(async () => {});
+    const selector = host.querySelector<HTMLSelectElement>("#skunkie-course-context")!;
+    expect([...selector.options].map(option => option.value)).toContain(selectedCourseId);
+    expect([...selector.options].map(option => option.value)).not.toContain("course-not-enrolled");
+    act(() => {
+      selector.value = selectedCourseId;
+      selector.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    enter("What does this course cover?"); await submit();
+    const chat = fetch.mock.calls.find(([url]) => url.endsWith("/skunkie/chat"));
+    expect(JSON.parse(String(chat?.[1]?.body)).context.courseId).toBe(selectedCourseId);
+    expect(host.querySelector('[role="log"]')?.textContent).toContain("Course outline references");
+    expect(host.querySelector('[role="log"]')?.textContent).toContain("Model evaluation");
+    expect(host.querySelector('[role="log"]')?.textContent).toContain(lessonId);
+  });
+
   it.each(["", "https://example.invalid/api/"])("routes local status and chat through the proxy or explicit override %s", async configured => {
     vi.stubEnv("VITE_API_BASE_URL", configured);
     expect(window.location.hostname).toBe("localhost");
