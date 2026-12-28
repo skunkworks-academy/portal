@@ -205,7 +205,7 @@ describe("Skunkie course-grounded chat", () => {
     truncated: false
   };
   const accessFor = (overrides: Record<string, unknown> = {}) => ({
-    allowed: true, courseId, learnerId: principal.subject, learnerTenantId: principal.tenantId,
+    allowed: true as const, courseId, learnerId: principal.subject, learnerTenantId: principal.tenantId,
     enrolmentId: "verified-enrolment", enrolmentStatus: "active", ...overrides
   });
 
