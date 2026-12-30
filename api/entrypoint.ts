@@ -21,3 +21,5 @@ import "./skunkieOrchestrationFunctions.js";
 import "./integrationConnectionsFunctions.js";
 
 import "./partnerAccess.js";
+
+import "./catalogueRelease.js";
