@@ -297,6 +297,7 @@ function ensureStaffShell(main: HTMLElement) {
       ${staffAccountNavItems
         .map((item) => `<a href="#${item.id}"><span aria-hidden="true">${item.icon}</span>${item.label}</a>`)
         .join("")}
+      <a href="https://publish.skunkworksacademy.com/#signin"><span aria-hidden="true">📖</span>Publish</a>
     </aside>
     <article id="staff-dashboard" class="staff-command-centre">
       <p class="eyebrow">Staff command centre</p>
@@ -408,3 +409,4 @@ if (typeof window !== "undefined") {
 }
 
 export {};
+
