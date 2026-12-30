@@ -4,14 +4,16 @@ import { requireUser, hasPortalRole } from './auth.js'
 import { HttpError } from './http.js'
 import { batch, version } from './catalogueBatch.mjs'
 
-const origin='https://portal.skunkworksacademy.com'
+const allowedOrigins=new Set(['https://portal.skunkworksacademy.com','https://publish.skunkworksacademy.com'])
 app.http('academyCatalogueRelease',{
  route:'release',authLevel:'anonymous',methods:['GET','POST','OPTIONS'],
  async handler(req,ctx){
-  const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization,If-Match','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Cache-Control':'no-store'}
+  const origin=req.headers.get('origin')??''
+  const headers={'Vary':'Origin','Access-Control-Allow-Headers':'Authorization,If-Match','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Cache-Control':'no-store'}
   const id=ctx.invocationId
   const reply=(status:number)=>({status,headers,jsonBody:{id}})
-  if(req.headers.get('origin')!==origin)return reply(403)
+  if(!allowedOrigins.has(origin))return reply(403)
+  Object.assign(headers,{'Access-Control-Allow-Origin':origin})
   if(req.method==='OPTIONS')return {status:204,headers}
   try{
    const actor=await requireUser(req)
