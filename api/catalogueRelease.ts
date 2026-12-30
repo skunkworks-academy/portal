@@ -4,7 +4,7 @@ import { requireUser, hasPortalRole } from './auth.js'
 import { HttpError } from './http.js'
 import { batch, version } from './catalogueBatch.mjs'
 
-const origin='https://publish.skunkworksacademy.com'
+const origin='https://portal.skunkworksacademy.com'
 app.http('academyCatalogueRelease',{
  route:'release',authLevel:'anonymous',methods:['GET','POST','OPTIONS'],
  async handler(req,ctx){

@@ -1,3 +1,4 @@
+import { CataloguePublisher } from "./CataloguePublisher";
 import { NotificationBell } from "./NotificationBell";
 import { isJobsPage, selectedPortalAccount, portalAccountKey } from "./jobs/account";
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
@@ -488,6 +489,10 @@ function PortalContent({ startupNotice = "" }: { startupNotice?: string }) {
       <button type="button" onClick={() => void instance.loginRedirect({...loginRequest,redirectStartPage:window.location.origin+"/?workspace=partner"})}>Sign in with your partner account</button>}
   </main>;
 
+  if (new URLSearchParams(window.location.search).get("workspace") === "releases") {
+    return auth ? <CataloguePublisher key={auth.account.homeAccountId} auth={auth} onExit={()=>void signOut()} /> :
+      <main className="portal-main"><h1>Academy publishing</h1><button className="primary-action" onClick={()=>void instance.loginRedirect({...loginRequest,redirectStartPage:window.location.origin+"/?workspace=releases"})}>Sign in with Microsoft</button></main>;
+  }
   if (!profile) {
     return <PortalLanding jobs={jobsPage} startupNotice={startupNotice} onSignIn={() => jobsPage ? instance.loginRedirect({ ...loginRequest, redirectStartPage: window.location.origin + "/?workspace=jobs" }) : signIn("Student")} onRegister={() => signIn("Student")} />;
   }
