@@ -1,2 +1,4 @@
 export const version: string
-export function batch(token:string,write:boolean,title:string,days:string):Promise<Array<{code:string;title:string;days:number;vendor:string;status:'verified'|'absent'|'conflict';row:Record<string,unknown>}>>
+export const courses: Array<{code:string;expectedTitle:string;vendor:string}>
+export function validateSchema(meta:unknown):void
+export function batch(token:string):Promise<Array<{code:string;expectedTitle:string;title:string|null;days:null;vendor:string;published:boolean|null;status:'verified'|'absent'|'conflict'}>>
