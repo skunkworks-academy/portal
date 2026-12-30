@@ -13,7 +13,7 @@
     "types": ["node"]
   },
   "include": [
-    "api/**/*.ts", "src/types.ts",
+    "api/**/*.ts", "api/catalogueBatch.mjs", "src/types.ts",
     "integration-contracts/tenant-connection-reader.mjs",
     "integration-contracts/tenant-authority.mjs",
     "integration-contracts/tenant-scope.mjs",
