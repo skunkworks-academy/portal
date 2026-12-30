@@ -2,39 +2,32 @@ import {createHash} from 'node:crypto'
 const org='https://sw.crm14.dynamics.com'
 const table=org+'/api/data/v9.2/sw_academycourses'
 export const courses=[
- ['AZ-040T00','Automate Administration with PowerShell',5],
- ['MD-102T00','Manage and secure Microsoft 365 endpoints by using Intune',5],
- ['MB-310T00-A','Manage Financial Operations with Dynamics 365 Finance',4],
- ['MB-800T00-A','Manage business solutions with Microsoft Dynamics 365 Business Central',5]
-].map(([code,title,days])=>({code,title,days,vendor:'microsoft'}))
+ ['AZ-040T00','Automate Administration with PowerShell'],
+ ['MD-102T00','Manage and secure Microsoft 365 endpoints by using Intune'],
+ ['MB-310T00-A','Manage Financial Operations with Dynamics 365 Finance'],
+ ['MB-800T00-A','Manage business solutions with Microsoft Dynamics 365 Business Central']
+].map(([code,expectedTitle])=>({code,expectedTitle,vendor:'microsoft'}))
 export const version=createHash('sha256').update(JSON.stringify(courses)).digest('hex')
-export function validateSchema(meta,title,days){
- const expected={sw_code:'String',sw_vendorkey:'String',sw_ispublished:'Boolean',[title]:'String',[days]:'Integer'}
- if(![title,days].every(x=>/^sw_[a-z][a-z0-9_]*$/.test(x||''))||Object.keys(expected).length!==5||
- meta.EntitySetName!=='sw_academycourses'||!meta.Keys?.some(k=>k.EntityKeyIndexStatus==='Active'&&[...k.KeyAttributes].sort().join(',')==='sw_code,sw_vendorkey')||
- !Object.entries(expected).every(([key,type])=>meta.Attributes.some(a=>a.LogicalName===key&&a.AttributeType===type&&a.IsValidForCreate===true)))throw Error('schema')
+const expected={sw_code:'String',sw_vendorkey:'String',sw_ispublished:'Boolean',sw_name:'String',sw_sourcekey:'String'}
+export function validateSchema(meta){
+ if(meta.EntitySetName!=='sw_academycourses'||!meta.Keys?.some(k=>k.EntityKeyIndexStatus==='Active'&&k.KeyAttributes?.length===1&&k.KeyAttributes[0]==='sw_sourcekey')||
+ !Object.entries(expected).every(([key,type])=>meta.Attributes?.some(a=>a.LogicalName===key&&a.AttributeType===type&&a.IsValidForRead===true)))throw Error('schema')
 }
-export async function batch(token,write,title,days){
- const headers={Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'}
- async function request(url,options={}){
-  const r=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(8000),...options})
+export async function batch(token){
+ const headers={Authorization:'Bearer '+token,Accept:'application/json'}
+ async function request(url){
+  const r=await fetch(url,{method:'GET',headers,redirect:'error',signal:AbortSignal.timeout(8000)})
   if(!r.ok)throw Error('Dataverse '+r.status)
-  return r.status===204?null:r.json()
+  return r.json()
  }
- validateSchema(await request(org+"/api/data/v9.2/EntityDefinitions(LogicalName='sw_academycourse')?$select=EntitySetName&$expand=Keys($select=KeyAttributes,EntityKeyIndexStatus),Attributes($select=LogicalName,AttributeType,IsValidForCreate)"),title,days)
- async function inspect(c){
-  const row={sw_code:c.code,sw_vendorkey:c.vendor,[title]:c.title,[days]:c.days,sw_ispublished:true}
+ validateSchema(await request(org+"/api/data/v9.2/EntityDefinitions(LogicalName='sw_academycourse')?$select=EntitySetName&$expand=Keys($select=KeyAttributes,EntityKeyIndexStatus),Attributes($select=LogicalName,AttributeType,IsValidForRead)"))
+ return Promise.all(courses.map(async c=>{
   const filter="sw_vendorkey eq 'microsoft' and sw_code eq '"+c.code+"'"
-  const rows=(await request(table+'?'+new URLSearchParams({'$filter':filter,'$select':Object.keys(row).join(','),'$top':'2'}))).value
-  const status=!rows.length?'absent':rows.length===1&&Object.entries(row).every(([k,v])=>rows[0][k]===v)?'verified':'conflict'
-  return {...c,status,row}
- }
- const preview=await Promise.all(courses.map(inspect))
- if(write&&!preview.some(c=>c.status==='conflict')){
-  for(const c of preview.filter(c=>c.status==='absent')){
-   await request(table+"(sw_vendorkey='microsoft',sw_code='"+c.code+"')",{method:'PATCH',headers:{...headers,'If-None-Match':'*'},body:JSON.stringify(c.row)})
-  }
-  return Promise.all(courses.map(inspect))
- }
- return preview
+  const result=await request(table+'?'+new URLSearchParams({'$filter':filter,'$select':Object.keys(expected).join(','),'$top':'2'}))
+  if(!Array.isArray(result.value))throw Error('invalid Dataverse response')
+  const rows=result.value
+  const row=rows.length===1&&!result['@odata.nextLink']?rows[0]:null
+  const status=!rows.length&&!result['@odata.nextLink']?'absent':row&&row.sw_code===c.code&&row.sw_vendorkey===c.vendor&&row.sw_name===c.expectedTitle&&row.sw_ispublished===true&&typeof row.sw_sourcekey==='string'&&row.sw_sourcekey.trim()?'verified':'conflict'
+  return {...c,title:row?.sw_name??null,days:null,published:typeof row?.sw_ispublished==='boolean'?row.sw_ispublished:null,status}
+ }))
 }
