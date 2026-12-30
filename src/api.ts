@@ -199,3 +199,8 @@ export const portalApi = {
 export function partnerAccess(auth: LmsAuth) {
   return request<{organisation:string}>("/partner/access", {method:"GET",cache:"no-store"}, auth);
 }
+
+export function catalogueRelease(auth:LmsAuth, revision?:string) {
+ return request<{id:string;version:string;results:Array<{code:string;title:string;days:number;status:string}>}>("/release",
+ {method:revision?"POST":"GET",headers:revision?{"If-Match":revision}:{},redirect:"error",cache:"no-store"},auth)
+}
