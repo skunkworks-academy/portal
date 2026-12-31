@@ -29,3 +29,12 @@ html[data-theme=dark] .skunkie,html[data-swa-theme=dark] .skunkie{--sk-bg:#15223
 .skunkie__launcher .skunkie__portrait{object-fit:contain;aspect-ratio:1;max-width:100%}
 .skunkie__launcher .skunkie__astrix{width:100%;height:auto;border-radius:50%;background:radial-gradient(#ffe2bd,#ffba8e)}
 @media(max-height:520px){.skunkie__launcher .skunkie__astrix{max-width:80px}}
+
+.skunkie__course-context{display:grid;gap:5px;padding:8px 12px 2px;font-size:12px}
+.skunkie__course-context label{font-weight:650}
+.skunkie .skunkie__course-context select{font:inherit;min-height:40px;max-width:100%;padding:7px 9px;border:1px solid var(--sk-line);border-radius:8px;background:var(--sk-bg);color:var(--sk-text)}
+.skunkie__course-context select:focus-visible{outline:3px solid #1684ad;outline-offset:2px}
+.skunkie__course-context p{margin:2px 0 0;font-size:11px;line-height:1.45}
+.skunkie__sources{margin-top:8px;padding-top:7px;border-top:1px solid var(--sk-line);font-size:11px;line-height:1.45}
+.skunkie__sources ul{margin:4px 0 0;padding-left:18px}
+.skunkie__sources code{overflow-wrap:anywhere;font-size:10px}

@@ -33,16 +33,27 @@ Request shape:
   "context": {
     "title": "Current page title",
     "heading": "Current H1",
-    "path": "/course/path"
+    "path": "/course/path",
+    "courseId": "selected enrolled LMS course ID"
   }
 }
 ```
 
+The client lists real published LMS courses and intersects them with the signed-in learner's real active/completed enrolments. Selecting a course does not send a chat request. On chat, the backend checks the existing per-course entitlement resolver, verifies its learner object and tenant against the authenticated principal, and then calls the shared Cosmos-backed LMS lesson-list function. Both checks complete before AI allowance reservation.
+
 Response shape:
 
 ```json
-{ "reply": "..." }
+{
+  "reply": "...",
+  "sources": [
+    { "kind": "course", "courseId": "...", "id": "...", "title": "..." },
+    { "kind": "lesson", "courseId": "...", "id": "...", "title": "...", "mediaType": "pdf" }
+  ]
+}
 ```
+
+Course grounding is limited to the published course description and authorised lesson IDs, titles and media types. The current LMS learner route does not retrieve private PDF/video bodies. Skunkie must identify this limit when a question needs lesson details, and source references point only to the metadata used in the prompt. No client-supplied course, tenant or learner identity is trusted.
 
 ## Required Azure settings
 

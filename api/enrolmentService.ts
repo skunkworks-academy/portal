@@ -425,6 +425,7 @@ function allowedResponse(record: EnrolmentRecord, principal: Principal) {
     allowed: true,
     courseId: record.courseId,
     learnerId: principal.subject,
+    learnerTenantId: record.learnerTenantId,
     enrolmentId: record.id,
     enrolmentStatus: "active",
     returnUrl: record.returnUrl || undefined
