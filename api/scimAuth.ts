@@ -39,6 +39,11 @@ function clients(): ProvisioningClient[] {
       || !guid.test(c.entraTenantId) || typeof c.enabled !== "boolean"
       || !Array.isArray(c.secretHashes) || c.secretHashes.length < 1 || c.secretHashes.length > 3
       || known.has(c.clientId)) throw new ScimError(503, "SCIM client registry invalid: tenant/client configuration.");
+    // Reserved directory partitions cannot be provisioned by another tenant.
+    if (c.organizationId.toLowerCase().startsWith("entra-")
+      && c.organizationId !== "entra-" + c.entraTenantId.toLowerCase()) {
+      throw new ScimError(503, "SCIM directory partition binding invalid.");
+    }
     known.add(c.clientId);
     for (const s of c.secretHashes) {
       if (!s || typeof s.salt !== "string" || s.salt.length !== 32 || !hex.test(s.salt)
@@ -55,6 +60,15 @@ function liveSecret(hash: SecretHash, secret: string): boolean {
   const expected = Buffer.from(hash.hash, "hex");
   const candidate = scryptSync(secret, Buffer.from(hash.salt, "hex"), 64);
   return timingSafeEqual(candidate, expected);
+}
+export function requirePartnerScimBinding(tenantId: string) {
+  settings();
+  const partition = "entra-" + tenantId.toLowerCase();
+  if (!guid.test(tenantId) || !clients().some(c => c.enabled
+    && c.entraTenantId.toLowerCase() === tenantId.toLowerCase() && c.organizationId === partition)) {
+    throw new ScimError(503, "Partner directory provisioning is not configured.");
+  }
+  return partition;
 }
 export function scimConfig() {
   const { base } = settings();

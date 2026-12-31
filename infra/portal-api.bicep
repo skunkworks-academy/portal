@@ -28,16 +28,44 @@ param sharePointHostname string
 @description('Server-relative SharePoint site path used for learner-enrolment records.')
 param sharePointSitePath string = '/sites/InstructorPortal'
 
+param jobsDataverseUrl string = 'https://sw.crm14.dynamics.com'
+@description('Verified Entra tenant ID for dedicated Jobs Dataverse environment; blank until approved.')
+param jobsDataverseTenantId string = ''
+param jobsDataversePrefix string = ''
+param jobsDataverseClientId string = ''
+param jobsDataverseSecretUri string = ''
+
+@description('Existing SCIM settings snapshot; use an empty object only for a new app or unconfigured SCIM.')
+@secure()
+param preservedScimSettings object
+
+var scimSettingNames = [
+  'SCIM_ENABLED'
+  'SCIM_PUBLIC_BASE_URL'
+  'SCIM_TOKEN_SIGNING_KEY'
+  'SCIM_CLIENTS_JSON'
+  'SCIM_ENFORCE_PROVISIONED_USERS'
+  'SCIM_ENFORCE_AFRICA_LEARNERS'
+]
+var preservedScimAppSettings = [for setting in filter(items(preservedScimSettings), entry => contains(scimSettingNames, entry.key)): {
+  name: setting.key
+  value: setting.value
+}]
+
 var requestedAllowedOrigins = [for origin in split(allowedOrigins, ','): trim(origin)]
 var parsedAllowedOrigins = union(requestedAllowedOrigins, [
+  'https://www.skunkworksacademy.com'
+  'https://skunkworksacademy.com'
   'https://portal.skunkworksacademy.com'
+  'https://publish.skunkworksacademy.com'
+  'https://support.skunkworksacademy.com'
   'https://skunkworks-academy.github.io'
 ])
 var effectiveAllowedOrigins = join(parsedAllowedOrigins, ',')
 var hostingPlanName = '${functionAppName}-plan'
 var appInsightsName = '${functionAppName}-insights'
 var workspaceName = '${functionAppName}-logs'
-var storageConnectionString = 'DefaultEndpointsProtocol=https;AccountName=${storage.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${listKeys(storage.id, storage.apiVersion).keys[0].value}'
+var storageConnectionString = 'DefaultEndpointsProtocol=https;AccountName=${storage.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${storage.listKeys().keys[0].value}'
 
 // Durable LMS data stays in the API region; no provisioned idle throughput.
 resource lmsAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
@@ -157,7 +185,31 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         allowedOrigins: parsedAllowedOrigins
         supportCredentials: false
       }
-      appSettings: [
+      appSettings: concat([
+        {
+          name: 'JOBS_DATAVERSE_URL'
+          value: jobsDataverseUrl
+        }
+        {
+          name: 'JOBS_DATAVERSE_TENANT_ID'
+          value: jobsDataverseTenantId
+        }
+        {
+          name: 'JOBS_DATAVERSE_PREFIX'
+          value: jobsDataversePrefix
+        }
+        {
+          name: 'JOBS_DATAVERSE_CLIENT_ID'
+          value: jobsDataverseClientId
+        }
+        {
+          name: 'JOBS_DATAVERSE_CLIENT_SECRET'
+          value: empty(jobsDataverseSecretUri) ? '' : '@Microsoft.KeyVault(SecretUri=${jobsDataverseSecretUri})'
+        }
+        {
+          name: 'JOBS_HOST_TENANT_ID'
+          value: tenant().tenantId
+        }
         {
           name: 'LMS_COSMOS_ENDPOINT'
           value: lmsAccount.properties.documentEndpoint
@@ -230,7 +282,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
           name: 'ALLOWED_ORIGINS'
           value: effectiveAllowedOrigins
         }
-      ]
+      ], preservedScimAppSettings)
     }
   }
 }

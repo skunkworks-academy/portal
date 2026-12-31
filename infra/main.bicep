@@ -33,6 +33,23 @@ param sharePointHostname string = '202025721807skunkworks.sharepoint.com'
 @description('Server-relative SharePoint site path used for learner-enrolment records.')
 param sharePointSitePath string = '/sites/InstructorPortal'
 
+@description('Dataverse environment origin for the Jobs workspace.')
+@allowed(['https://sw.crm14.dynamics.com'])
+param jobsDataverseUrl string = 'https://sw.crm14.dynamics.com'
+
+@description('Verified Microsoft Entra Directory ID for the dedicated Jobs environment; do not copy an application or partner listing ID.')
+param jobsDataverseTenantId string = ''
+
+@description('Publisher prefix of the installed Jobs solution.')
+param jobsDataversePrefix string = ''
+param jobsDataverseClientId string = ''
+@description('Key Vault secret URI for the dedicated Dynamics application.')
+param jobsDataverseSecretUri string = ''
+
+@description('Existing SCIM settings snapshot; use an empty object only for a new app or unconfigured SCIM.')
+@secure()
+param preservedScimSettings object
+
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: resourceGroupName
   location: location
@@ -52,6 +69,12 @@ module portalApi './portal-api.bicep' = {
     allowedOrigins: allowedOrigins
     sharePointHostname: sharePointHostname
     sharePointSitePath: sharePointSitePath
+    jobsDataverseUrl: jobsDataverseUrl
+    jobsDataverseTenantId: jobsDataverseTenantId
+    jobsDataversePrefix: jobsDataversePrefix
+    jobsDataverseClientId: jobsDataverseClientId
+    jobsDataverseSecretUri: jobsDataverseSecretUri
+    preservedScimSettings: preservedScimSettings
   }
 }
 

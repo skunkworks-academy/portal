@@ -65,7 +65,7 @@
 .learner-overview-card small { color: var(--academy-muted); line-height: 1.5; }
 .learner-overview-card button {
   padding: .65rem .9rem; border: 1px solid var(--student-accent); border-radius: 10px;
-  background: var(--student-accent); color: white; font-weight: 800;
+  background: var(--student-accent); color: var(--student-on-accent); font-weight: 800;
 }
 .learner-overview-grid[data-first="practice"] .learner-format-first,
 .learner-overview-grid[data-first="guided"] .learner-companion-first,
@@ -73,9 +73,9 @@
 .learner-overview-grid[data-first="reading"] .learner-next-step {
   border-top: 5px solid var(--student-accent);
 }
-.student-shell[data-learner-palette="teal"] { --student-accent: #0f766e; --student-cyan: #0f766e; }
-.student-shell[data-learner-palette="amber"] { --student-accent: #92400e; --student-cyan: #92400e; }
-.student-shell[data-learner-palette="contrast"] { --student-accent: #1d4ed8; --student-cyan: #1d4ed8; }
+.student-shell[data-learner-palette="teal"] { --student-accent: #0f766e; --student-on-accent: #fff; --student-cyan: var(--academy-text); }
+.student-shell[data-learner-palette="amber"] { --student-accent: #92400e; --student-on-accent: #fff; --student-cyan: var(--academy-text); }
+.student-shell[data-learner-palette="contrast"] { --student-accent: #1d4ed8; --student-on-accent: #fff; --student-cyan: var(--academy-text); }
 .student-shell[data-learner-palette="teal"] .student-hero-card { background: linear-gradient(120deg,#064e3b,#0f766e); }
 .student-shell[data-learner-palette="amber"] .student-hero-card { background: linear-gradient(120deg,#78350f,#92400e); }
 .student-shell[data-learner-palette="contrast"] .student-hero-card { background: #111827; border: 2px solid #fff; }
@@ -102,7 +102,7 @@
   min-height: 100dvh;
   padding: clamp(16px, 3vw, 48px);
   box-sizing: border-box;
-  background: var(--academy-background, #f7f9fc);
+  background: var(--academy-bg);
 }
 .student-shell[data-skunkie-welcome="true"] > .student-sidebar,
 .student-shell[data-skunkie-welcome="true"] .student-topbar,

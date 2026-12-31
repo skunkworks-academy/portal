@@ -11,7 +11,7 @@ permissions:
 jobs:
   diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Probe checkout page and APIs
         shell: bash
@@ -51,35 +51,14 @@ jobs:
           probe azure_staff_applications 'https://skunkworks-academy-portal-api-za.azurewebsites.net/api/staff/applications'
           probe azure_me_profile 'https://skunkworks-academy-portal-api-za.azurewebsites.net/api/me/profile'
 
-      - name: Require public Portal API health
-        shell: bash
-        run: |
-          set -euo pipefail
-          API_BASE_URL='https://api.skunkworksacademy.com/api'
-          health=$(curl --fail --silent --show-error --location --connect-timeout 15 --max-time 45 "$API_BASE_URL/health")
-          echo "$health" | jq -e '.ok == true' >/dev/null
+      - uses: actions/checkout@v4
+      - name: Check the Academy profile browser route
+        run: bash scripts/check-portal-profile-route.sh
+      - name: Report the currently deployed Jobs route
+        run: curl --silent --show-error --max-time 20 -o /dev/null -w 'Unauthenticated Jobs workspace HTTP %{http_code}\n' https://api.skunkworksacademy.com/api/jobs-workspace
 
-      - name: Require at least one valid plans endpoint
-        shell: bash
-        run: |
-          set -euo pipefail
-          custom_ok=false
-          azure_ok=false
+      - name: Test strict recovery while the public API is restarting
+        run: node --test scripts/verify-live-api-readiness.mjs
 
-          if curl --fail --silent --show-error --location --connect-timeout 15 --max-time 45 \
-            'https://api.skunkworksacademy.com/api/checkout/plans' | grep -q 'starter-monthly'; then
-            custom_ok=true
-          fi
-
-          if curl --fail --silent --show-error --location --connect-timeout 15 --max-time 45 \
-            'https://skunkworks-academy-portal-api-za.azurewebsites.net/api/checkout/plans' | grep -q 'starter-monthly'; then
-            azure_ok=true
-          fi
-
-          echo "custom_api_valid=${custom_ok}"
-          echo "azure_api_valid=${azure_ok}"
-
-          if [[ "${custom_ok}" != "true" && "${azure_ok}" != "true" ]]; then
-            echo 'No checkout plans endpoint returned valid plan data.' >&2
-            exit 1
-          fi
+      - name: Verify live health and checkout plans after bounded retries
+        run: node scripts/check-live-api-readiness.mjs

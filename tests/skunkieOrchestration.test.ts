@@ -27,7 +27,7 @@ async function setup() {
 }
 const request = (overrides = {}) => ({ courseId: "networking", goal: "Learn networking", answers, consentToStore: true, ...overrides });
 
-describe("Skunkie Networking vertical slice", () => {
+describe("Skunky Networking vertical slice", () => {
   it("aggregates actual enrolment and never returns private storage or answer keys", async () => {
     const { service } = await setup();
     const context = await service.context(student());
@@ -106,5 +106,20 @@ describe("Skunkie Networking vertical slice", () => {
     const broken = new SkunkieOrchestrationService({ ...store, list: async () => { throw Error("Database down"); } });
     await expect(broken.context(student())).rejects.toThrow("Database down");
     expect(networkingQuestions().every(q => !("answer" in q))).toBe(true);
+  });
+});
+
+describe("Skunkie tenant-qualified learner journeys", () => {
+  it("retains Africa assessments and sessions without crossing tenant boundaries", async () => {
+    const { store, service } = await setup();
+    const tenantId = "972e8de4-e365-43a3-99ec-c86a0cc249e8";
+    const oid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const subject = tenantId + ":" + oid;
+    const member: LmsContext = { ...student(subject), principal: { ...student(subject).principal, tenantId } };
+    await store.put("lmsEnrolments", "academy:networking:" + subject, { organizationId: "academy", courseId: "networking", learnerSubject: subject, status: "active" });
+    const session = await service.assess(member, request());
+    expect((await service.context(member)).sessions).toEqual([session]);
+    expect((await service.context(student(oid))).sessions).toEqual([]);
+    await expect(service.evaluate(student(oid), session.id, { answer: 1 })).rejects.toMatchObject({ status: 404 });
   });
 });

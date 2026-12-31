@@ -17,7 +17,7 @@ const student: UserProfile = {
 };
 
 describe("Portal mobile sign-in and student data integrity", () => {
-  it("opens Skunkie first and waits for actual learning records", () => {
+  it("opens Skunky first and waits for actual learning records", () => {
     const html = renderToStaticMarkup(createElement(StudentExperience, {
       profile: student,
       portalProfile: { displayName: "Real Learner", portalRole: "Student", phone: "", location: "", bio: "", cvFileName: "" },
@@ -28,9 +28,9 @@ describe("Portal mobile sign-in and student data integrity", () => {
       onSignOut: () => undefined,
       onRegister: async () => undefined
     }));
-    expect(html).toContain("Start with Skunkie");
+    expect(html).toContain("Start with Skunky");
     expect(html).toContain("Loading your Academy enrolments and learning evidence");
-    expect(html).toContain('class="student-nav-item active" aria-current="page"><span aria-hidden="true">✺</span>Skunkie');
+    expect(html).toContain('class="student-nav-item active" aria-current="page"><span aria-hidden="true">✺</span>Skunky');
     expect(html).not.toContain("Your study plan");
     expect(html).not.toContain("42%");
     expect(html).not.toContain("5 days");
@@ -58,9 +58,10 @@ describe("Portal mobile sign-in and student data integrity", () => {
     expect(landing).toContain("setRedirecting(false)");
   });
 
-  it("uses high-contrast Academy navy/blue and accessible mobile layout", () => {
+  it("uses high-contrast Group neutral surfaces and accessible mobile layout", () => {
     const css = read("../src/student-experience.css");
-    expect(css).toContain("background:linear-gradient(125deg,#03033a");
+    expect(css).toContain(".student-hero-card{background:var(--sk-group-carbon);color:#fff");
+    expect(css).not.toContain("background:linear-gradient(125deg,#03033a");
     expect(css).toContain(".student-hero-card :is(h2,p){color:#fff}");
     expect(css).toContain(".student-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}");
     expect(css).toContain("@media(max-width:520px)");

@@ -1,6 +1,7 @@
 import type { AccountInfo, IPublicClientApplication } from "@azure/msal-browser";
 import { apiScope } from "./authConfig";
 import { PortalApiError } from "./api-error";
+import { validateCataloguePreview } from "./catalogue-preview";
 import type { LearnerPreferences } from "./learner-adaptation";
 import type { SkunkieLearnerAssessment, SkunkieLearnerProfile } from "./learner-assessment/model";
 import type { IdRRoadmap } from "./idr/model";
@@ -100,7 +101,12 @@ type LmsAuth = { instance: IPublicClientApplication; account: AccountInfo };
 export type AcademyBeginnerAward={version:1;certificateId:string;courseId:string;learnerName:string;issuedAt:string;knowledgeCorrect:number;capstoneScore:number;criticalSafetyPassed:true;approvedBy:string;issuer:string;certificateSvg:string;badgeSvg:string};
 export type AcademyEnrolment={id:string;courseId:string;courseTitle:string;learnerName:string;learnerEmail:string;status:string};
 
+export function jobsRequest<T>(path: string, options: RequestInit, auth: LmsAuth) {
+  return request<T>("/jobs-workspace" + path, options, auth);
+}
+
 export const portalApi = {
+  contactEnquiries: (auth: { instance: IPublicClientApplication; account: AccountInfo }) => request<Array<{ id: string; name: string; email: string; topic: string; message: string; createdAt: string }>>("/staff/contact-enquiries", { cache: "no-store" }, auth),
   skunkieBindCurriculum: (courseId: string, binding: Omit<CurriculumBinding, "courseId">, auth: LmsAuth) => request<CurriculumBinding>(`/staff/skunkie/curriculum/${encodeURIComponent(courseId)}`, { method: "PUT", body: JSON.stringify(binding) }, auth),
   skunkieContext: (auth: LmsAuth) => request<SkunkieContext>("/me/skunkie/context", {}, auth),
   skunkieAssessNetworking: (input: { courseId: string; goal: string; answers: Record<string, number>; consentToStore: boolean }, auth: LmsAuth) =>
@@ -190,3 +196,12 @@ export const portalApi = {
     auth: { instance: IPublicClientApplication; account: AccountInfo }
   ) => request<OnboardingTask>(`/staff/tasks/${id}`, { method: "PATCH", body: JSON.stringify(payload) }, auth)
 };
+
+export function partnerAccess(auth: LmsAuth) {
+  return request<{organisation:string}>("/partner/access", {method:"GET",cache:"no-store"}, auth);
+}
+
+export async function catalogueRelease(auth:LmsAuth) {
+ const data=await request<unknown>("/release",{method:"GET",redirect:"error",cache:"no-store"},auth)
+ return validateCataloguePreview(data)
+}
