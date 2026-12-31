@@ -13,9 +13,54 @@ import "./skunkie-companion.css";
 import { faculty, requestedTutor } from "./faculty";
 import { isTutorId, tutorIds, type TutorId } from "./faculty-ids";
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type CourseOption = { id: string; title: string };
+type CourseSourceReference = {
+  kind: "course" | "lesson";
+  courseId: string;
+  id: string;
+  title: string;
+  mediaType?: "pdf" | "video";
+};
+type ChatMessage = { role: "user" | "assistant"; content: string; sources?: CourseSourceReference[] };
 type MonthlyAllowance = { currency: "USD"; limitUsd: 1; remainingUsd: number; resetsAt: string; exhausted: boolean };
 type StatusReason = "not_eligible" | "monthly_limit" | "budget_unavailable";
+function enrolledCourseOptions(courses: unknown, enrolments: unknown): CourseOption[] {
+  if (!Array.isArray(courses) || !Array.isArray(enrolments)) return [];
+  const enrolledIds = new Set<string>(enrolments.flatMap(item => {
+    if (!item || typeof item !== "object") return [];
+    const record = item as Record<string, unknown>;
+    return typeof record.courseId === "string" && ["active", "completed"].includes(String(record.status))
+      ? [record.courseId] : [];
+  }));
+  return courses.flatMap(item => {
+    if (!item || typeof item !== "object") return [];
+    const record = item as Record<string, unknown>;
+    return typeof record.id === "string" && enrolledIds.has(record.id) && record.status === "published" &&
+      typeof record.title === "string" && record.title.trim()
+      ? [{ id: record.id, title: record.title.trim().slice(0, 200) }] : [];
+  });
+}
+function courseSourceReferences(value: unknown): CourseSourceReference[] {
+  if (!Array.isArray(value)) return [];
+  const references: CourseSourceReference[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const source = item as Record<string, unknown>;
+    if ((source.kind !== "course" && source.kind !== "lesson") ||
+        typeof source.courseId !== "string" || source.courseId.length > 128 ||
+        typeof source.id !== "string" || source.id.length > 128 ||
+        typeof source.title !== "string" || !source.title.trim() || source.title.length > 200) continue;
+    if (source.kind === "course") {
+      references.push({ kind: "course", courseId: source.courseId, id: source.id, title: source.title });
+    } else if (source.mediaType === "pdf" || source.mediaType === "video") {
+      references.push({
+        kind: "lesson", courseId: source.courseId, id: source.id, title: source.title,
+        mediaType: source.mediaType
+      });
+    }
+  }
+  return references.slice(0, 41);
+}
 function monthlyAllowance(value: unknown): MonthlyAllowance | null {
   if (!value || typeof value !== "object") return null;
   const budget = value as Partial<MonthlyAllowance>;
@@ -110,6 +155,11 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   const preferenceRef = useRef(preferences); preferenceRef.current = preferences;
   const [serviceState, setServiceState] = useState<"unknown" | "configured" | "ready" | "unavailable">("unknown");
   const [messages, setMessages] = useState<ChatMessage[]>([jobs ? { role: "assistant", content: "What would you like to work on? Choose a career exercise or write a question about your job search." } : greeting(tutorId)]);
+  const [courseOptions, setCourseOptions] = useState<CourseOption[]>([]);
+  const [selectedCourseId, setSelectedCourseId] = useState("");
+  const [courseLoading, setCourseLoading] = useState(false);
+  const [courseRequested, setCourseRequested] = useState(false);
+  const [courseError, setCourseError] = useState("");
   const [guideMessages, setGuideMessages] = useState<ChatMessage[]>([{ role: "assistant", content: "What are you working on in your job search? Ask about vacancies, CVs, interviews, pay or following up." }]);
   const [useJobsAi, setUseJobsAi] = useState(false);
   const canUseJobsAi = (serviceState === "configured" || serviceState === "ready") && !allowance?.exhausted && statusReason !== "not_eligible";
@@ -123,7 +173,22 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
   const generation = useRef(0);
   const allowanceGeneration = useRef(0);
   const voice = useSkunkieVoice(`${portalAccountKey(account)}:${tutorId}`, open && !suppressed, text => setInput(current => `${current}${current.trim() ? " " : ""}${text}`.slice(0, 4000)), jobs ? undefined : { ...tutor.voice, language: tutorId === "xefinia" ? language : undefined });
-  const pageContext = useMemo(() => jobs ? { mode: "jobs", title: "Academy Jobs", path: "/", heading: "Career workspace" } : specialist ? { tutor: tutorId } : ({ tutor: tutorId, title: document.title, path: window.location.pathname, heading: document.querySelector("h1")?.textContent?.trim() || undefined }), [open, jobs, specialist, tutorId]);
+  const pageContext = useMemo(() => {
+    if (jobs) return { mode: "jobs", title: "Academy Jobs", path: "/", heading: "Career workspace" };
+    const course = selectedCourseId ? { courseId: selectedCourseId } : {};
+    return specialist ? { tutor: tutorId, ...course } : {
+      tutor: tutorId, title: document.title, path: window.location.pathname,
+      heading: document.querySelector("h1")?.textContent?.trim() || undefined, ...course
+    };
+  }, [open, jobs, specialist, tutorId, selectedCourseId]);
+
+  function changeCourse(courseId: string) {
+    if (busy || selectedCourseId === courseId) return;
+    setSelectedCourseId(courseId);
+    conversations.current = {};
+    setMessages([greeting(tutorId)]);
+    setChatError("");
+  }
 
   function changeTutor(id: string) {
     if (jobs || busy || !isTutorId(id) || tutorId === id) return;
@@ -173,6 +238,39 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
     const log = logRef.current;
     log?.scrollTo({ top: log.scrollHeight, behavior: "instant" });
   }, [visibleMessages, open, suppressed]);
+
+  useEffect(() => {
+    if (!open || jobs || !courseRequested) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    setCourseLoading(true); setCourseError("");
+    void (async () => {
+      try {
+        const token = await instance.acquireTokenSilent({ account, scopes: [apiScope] });
+        if (cancelled) return;
+        const headers = { Authorization: `Bearer ${token.accessToken}` };
+        const [coursesResponse, enrolmentsResponse] = await Promise.all([
+          fetch(`${apiBaseUrl()}/lms/me/courses`, { headers, signal: controller.signal }),
+          fetch(`${apiBaseUrl()}/lms/me/enrolments`, { headers, signal: controller.signal })
+        ]);
+        if (!coursesResponse.ok || !enrolmentsResponse.ok) throw new Error("LMS access unavailable");
+        const [courses, enrolments] = await Promise.all([coursesResponse.json(), enrolmentsResponse.json()]);
+        if (cancelled) return;
+        const options = enrolledCourseOptions(courses, enrolments);
+        setCourseOptions(options);
+        setSelectedCourseId(current => options.some(course => course.id === current) ? current : "");
+      } catch {
+        if (!cancelled) {
+          setCourseOptions([]);
+          setSelectedCourseId("");
+          setCourseError("Enrolled course context is unavailable. General chat remains available.");
+        }
+      } finally {
+        if (!cancelled) setCourseLoading(false);
+      }
+    })();
+    return () => { cancelled = true; controller.abort(); };
+  }, [open, jobs, courseRequested, instance, account]);
 
   useEffect(() => {
     if (!open) return;
@@ -242,7 +340,7 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
         body: JSON.stringify({ message, history: messages.slice(-8), context: pageContext })
       });
       if (current !== generation.current) return;
-      const body = await response.json().catch(() => null) as { reply?: unknown; tutor?: unknown; code?: unknown; budget?: unknown } | null;
+      const body = await response.json().catch(() => null) as { reply?: unknown; tutor?: unknown; code?: unknown; budget?: unknown; sources?: unknown } | null;
       if (current !== generation.current) return;
       const budget = monthlyAllowance(body?.budget);
       if (!response.ok) {
@@ -262,10 +360,13 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
         return;
       }
       const reply = body.reply;
+      const sources = courseSourceReferences(body.sources);
       if (budget) { setAllowance(budget); setAllowanceStale(false); }
       else setAllowanceStale(true);
       setStatusReason(null);
-      setMessages(value => [...value, { role: "user", content: message }, { role: "assistant", content: reply }]);
+      setMessages(value => [...value, { role: "user", content: message }, {
+        role: "assistant", content: reply, ...(sources.length ? { sources } : {})
+      }]);
       setInput(value => value.trim() === message ? "" : value);
       setServiceState("ready"); setStatusError("");
       if (preferenceRef.current.readReplies) voice.speak(reply);
@@ -289,7 +390,15 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
         </select>}
         <button type="button" ref={closeRef} onClick={close} aria-label={"Close " + companion}>×</button></header>
       <div className="skunkie__messages" ref={logRef} role="log" aria-live="polite" aria-relevant="additions text">
-        {visibleMessages.map((item, index) => <div key={`${item.role}-${index}`} className={`skunkie__message skunkie__message--${item.role}`}>{item.content}</div>)}
+        {visibleMessages.map((item, index) => <div key={`${item.role}-${index}`} className={`skunkie__message skunkie__message--${item.role}`}>
+          {item.content}
+          {item.role === "assistant" && item.sources?.length ? <div className="skunkie__sources">
+            <strong>Course outline references · metadata only</strong>
+            <ul>{item.sources.map(source => <li key={`${source.kind}-${source.courseId}-${source.id}`}>
+              {source.kind === "course" ? "Course" : `Lesson · ${source.mediaType}`}: {source.title} <code>{source.id}</code>
+            </li>)}</ul>
+          </div> : null}
+        </div>)}
         {busy && <p role="status">Thinking… <button type="button" onClick={cancelRequest}>Cancel response</button></p>}
       </div>
       {chatError && <div className="skunkie__error" role="alert"><p>{chatError}</p><button type="button" onClick={() => setChatError("")}>Dismiss</button></div>}
@@ -310,7 +419,15 @@ function AccountSkunkie({ account, suppressed }: { account: AccountInfo; suppres
       {jobs && (canUseJobsAi || useJobsAi) && <div className="skunkie__quick-actions"><button type="button" disabled={busy} onClick={() => {
         setUseJobsAi(!useJobsAi); setInput(""); setChatError(""); voice.stopAudio();
       }}>{guided ? "Switch to Azure AI chat" : "Switch to the career guide"}</button></div>}
-      <p id="skunkie-processing" className="skunkie__notice">{guided ? "Career guide. Your typed questions stay in this browser. Choose an exercise or ask a question below." : specialist ? "When you send, Azure AI processes your message, tutor choice and recent chat with this tutor globally. Microphone input is a separate browser feature." : "When you send, Azure AI processes your message, recent chat history and page context globally. Microphone input is a separate browser feature."}</p>
+      {!jobs && <div className="skunkie__course-context">
+        <label htmlFor="skunkie-course-context">Course context</label>
+        <select id="skunkie-course-context" aria-label="Course context" value={selectedCourseId} disabled={busy || courseLoading} onFocus={() => setCourseRequested(true)} onChange={event => changeCourse(event.target.value)}>
+          <option value="">{courseLoading ? "Loading enrolled courses…" : "General chat"}</option>
+          {courseOptions.map(course => <option key={course.id} value={course.id}>{course.title}</option>)}
+        </select>
+        {courseError ? <p role="status">{courseError}</p> : !courseLoading && courseRequested && courseOptions.length === 0 ? <p>No authorised course enrolments were returned.</p> : !courseRequested ? <p>Choose a course to load your enrolments.</p> : null}
+      </div>}
+      <p id="skunkie-processing" className="skunkie__notice">{guided ? "Career guide. Your typed questions stay in this browser. Choose an exercise or ask a question below." : specialist ? "When you send, Azure AI processes your message, tutor choice and recent chat with this tutor globally. Selected course context is included when chosen. Microphone input is a separate browser feature." : "When you send, Azure AI processes your message, recent chat history and page context globally. Selected course context is included when chosen. Microphone input is a separate browser feature."}</p>
       {guided && <div className="skunkie__quick-actions" aria-label="Guided career exercises">{Object.keys(careerExercises).map(label =>
         <button type="button" key={label} disabled={busy} onClick={() => guide(label)}>{label}</button>)}</div>}
       {!jobs && <div className="skunkie__quick-actions" aria-label="Suggested prompts">{tutor.prompts.map(prompt => <button key={prompt} type="button" onClick={() => setInput(prompt)}>{prompt}</button>)}</div>}
