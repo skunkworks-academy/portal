@@ -1,0 +1,24 @@
+/* Entry screens use the same commit-pinned Group roles as authenticated workspaces. */
+@import "./assets/brand-colours.css";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/open-sans/wght.css";
+
+:is(.academy-login, .boot, .portal-startup-fallback, .post-sign-in) {
+  color-scheme: inherit;
+  --entry-display: "Inter Variable", "Segoe UI", Arial, sans-serif;
+  --entry-body: "Open Sans Variable", "Segoe UI", Arial, sans-serif;
+  --entry-canvas: var(--sw-background);
+  --entry-surface: var(--sw-surface);
+  --entry-text: var(--sw-text-primary);
+  --entry-muted: var(--sw-text-secondary);
+  --entry-link: var(--sw-accent-readable);
+  --entry-border: var(--sk-control-border);
+  --entry-action: var(--sw-action-primary);
+  --entry-action-hover: var(--sw-action-hover);
+  --entry-on-action: var(--sw-on-action);
+  --entry-focus: var(--sw-focus-ring);
+  --entry-light-logo: var(--sw-logo-light);
+  --entry-dark-logo: var(--sw-logo-dark);
+}
+.academy-entry-logo-light { display: var(--entry-light-logo); }
+.academy-entry-logo-dark { display: var(--entry-dark-logo); }

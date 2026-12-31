@@ -11,6 +11,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
+        instructorRecruitment: resolve(repoRoot, "instructor-onboarding-job-portal.html"),
         portal: resolve(repoRoot, "index.html"),
         connections: resolve(repoRoot, "connections/index.html"),
         exchangeOnlineBulkMail: resolve(repoRoot, "courses/exchange-online-bulk-mail-management/index.html"),

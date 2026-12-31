@@ -1,0 +1,59 @@
+{
+ "cell": [
+  400,
+  640
+ ],
+ "columns": 8,
+ "rows": 5,
+ "frames": 34,
+ "baseline": 624,
+ "sets": {
+  "turn": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15
+  ],
+  "dance": [
+   16,
+   17,
+   18,
+   19,
+   20,
+   21
+  ],
+  "slide": [
+   22,
+   23,
+   24,
+   25
+  ],
+  "climb": [
+   26,
+   27,
+   28,
+   29
+  ],
+  "rocket": [
+   30,
+   31,
+   32,
+   33
+  ]
+ },
+ "notes": {
+  "turn": "sixteen views 22.5 degrees apart, starting front and turning to his left"
+ }
+}

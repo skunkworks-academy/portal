@@ -34,6 +34,14 @@
         "POST"
       ],
       "cache": "bypass"
+    },
+    {
+      "publicPath": "/auth/logout-all",
+      "backendPath": "/api/auth/logout-all",
+      "methods": [
+        "POST"
+      ],
+      "cache": "bypass"
     }
   ],
   "forwarding": {
@@ -41,7 +49,8 @@
     "requireHttps": true,
     "trustedHeaders": [
       "x-forwarded-host",
-      "x-forwarded-proto"
+      "x-forwarded-proto",
+      "x-swa-edge-secret"
     ]
   },
   "cookies": {
@@ -52,6 +61,7 @@
   "directApiBrowserAuthority": false,
   "rollout": {
     "defaultEnabled": false,
-    "enableOnlyAfterStagingProbePasses": true
+    "enableOnlyAfterStagingProbePasses": true,
+    "requiresDedicatedStagingOrigin": true
   }
 }

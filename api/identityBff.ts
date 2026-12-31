@@ -17,6 +17,9 @@ const tokenBundleAad = Buffer.from("swa-identity-bff-token-bundle-v1", "utf8");
 
 export interface IdentityBffConfig {
   enabled: boolean;
+  silentBootstrap?: boolean;
+  coordinatedLogout?: boolean;
+  edgeSecret?: string;
   tenantId: string;
   clientId: string;
   clientSecret: string;
@@ -41,6 +44,7 @@ export interface AuthTransaction {
   redirectUri: string;
   publicOrigin: string;
   returnTo: string;
+  silent?: boolean;
   createdAt: string;
   expiresAt: string;
   correlationId: string;
@@ -58,6 +62,7 @@ export interface VerifiedOidcIdentity {
   tenantId: string;
   objectId: string;
   providerSubject?: string;
+  authenticationTime?: number;
   displayName: string;
   email: string;
   roles: string[];
@@ -98,6 +103,8 @@ export interface IdentityStore {
   getSession(propertyId: string, sessionHash: string): Promise<SessionRecord | null>;
   deleteSession(propertyId: string, sessionHash: string): Promise<void>;
   resolveSubject(identity: VerifiedOidcIdentity): Promise<string>;
+  getRevokedBefore(subjectId: string): Promise<number>;
+  revokeSubject(subjectId: string, timestamp: number): Promise<void>;
 }
 
 export interface OidcClient {
@@ -145,6 +152,9 @@ function tablePrefix(value: string | undefined) {
 export function loadIdentityBffConfig(env: NodeJS.ProcessEnv = process.env): IdentityBffConfig {
   return {
     enabled: env.IDENTITY_BFF_ENABLED === "true",
+    silentBootstrap: env.IDENTITY_BFF_SILENT_BOOTSTRAP === "true",
+    coordinatedLogout: env.IDENTITY_BFF_COORDINATED_LOGOUT === "true",
+    edgeSecret: configuredValue(env.IDENTITY_BFF_EDGE_SECRET),
     tenantId: configuredValue(env.IDENTITY_BFF_TENANT_ID) ?? canonicalTenantId,
     clientId: configuredValue(env.IDENTITY_BFF_CLIENT_ID) ?? "",
     clientSecret: configuredValue(env.IDENTITY_BFF_CLIENT_SECRET) ?? "",
@@ -169,6 +179,7 @@ export function missingIdentityBffSettings(config: IdentityBffConfig) {
   if (!config.redirectUri) missing.push("IDENTITY_BFF_REDIRECT_URI");
   if (!config.storageAccountName) missing.push("IDENTITY_BFF_STORAGE_ACCOUNT");
   if (!config.encryptionKey) missing.push("IDENTITY_BFF_ENCRYPTION_KEY");
+  if ((config.silentBootstrap || config.coordinatedLogout) && !config.edgeSecret) missing.push("IDENTITY_BFF_EDGE_SECRET");
   return missing;
 }
 
@@ -182,7 +193,7 @@ export function assertIdentityBffReady(config: IdentityBffConfig) {
   if (publicOrigin.protocol !== "https:" && publicOrigin.hostname !== "localhost") {
     throw new HttpError(503, "Identity session service requires an HTTPS public origin.");
   }
-  if (redirectUri.origin !== publicOrigin.origin) {
+  if (publicOrigin.href !== publicOrigin.origin + "/" || redirectUri.href !== publicOrigin.origin + "/auth/callback" || redirectUri.username || redirectUri.password) {
     throw new HttpError(503, "Identity callback must be same-origin with the configured public application origin.");
   }
   decodeEncryptionKey(config.encryptionKey);
@@ -205,16 +216,14 @@ export function createPkce() {
 export function normalizeReturnTo(value: string | null | undefined, publicOrigin: string) {
   if (!value) return "/";
   try {
-    if (value.startsWith("/")) {
-      const parsed = new URL(value, publicOrigin);
-      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-    }
-    const parsed = new URL(value);
-    if (parsed.origin !== new URL(publicOrigin).origin) return "/";
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch {
-    return "/";
-  }
+    const origin = new URL(publicOrigin).origin;
+    if (!value.startsWith("/") && !/^https:\/\//i.test(value)) return "/";
+    if (/^[\/\\]{2}|[\\\u0000-\u0020]/.test(value)) return "/";
+    const parsed = new URL(value, origin);
+    if (parsed.origin !== origin || parsed.username || parsed.password ||
+      /^\/\/|%2f|%5c/i.test(parsed.pathname) || /^\/(?:auth|session)(?:\/|$)/i.test(parsed.pathname)) return "/";
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch { return "/"; }
 }
 
 export function mapAcademyRoles(roles: string[]) {
@@ -330,7 +339,7 @@ export class AzureTableIdentityStore implements IdentityStore {
       this.ensureTable(this.authTable),
       this.ensureTable(this.sessionTable),
       this.ensureTable(this.identityTable)
-    ]).then(() => undefined);
+    ]).then(() => undefined).catch(error => { this.initializePromise = undefined; throw error; });
     return this.initializePromise;
   }
 
@@ -380,6 +389,7 @@ export class AzureTableIdentityStore implements IdentityStore {
       redirectUri: transaction.redirectUri,
       publicOrigin: transaction.publicOrigin,
       returnTo: transaction.returnTo,
+      silent: transaction.silent === true,
       createdAt: transaction.createdAt,
       expiresAt: transaction.expiresAt,
       correlationId: transaction.correlationId
@@ -400,6 +410,7 @@ export class AzureTableIdentityStore implements IdentityStore {
       redirectUri: entityString(entity, "redirectUri"),
       publicOrigin: entityString(entity, "publicOrigin"),
       returnTo: entityString(entity, "returnTo"),
+      silent: entity.silent === true,
       createdAt: entityString(entity, "createdAt"),
       expiresAt: entityString(entity, "expiresAt"),
       correlationId: entityString(entity, "correlationId")
@@ -460,6 +471,35 @@ export class AzureTableIdentityStore implements IdentityStore {
     await this.conditionalDelete(this.sessionTable, propertyId, sessionHash, record.etag);
   }
 
+  async getRevokedBefore(subjectId: string) {
+    const record = await this.readEntity(this.identityTable, "revocation", sha256(subjectId));
+    if (!record) return 0;
+    const value = Number(record.entity.revokedBefore);
+    if (!Number.isSafeInteger(value) || value <= 0) throw new HttpError(503, "Invalid revocation record.");
+    return value;
+  }
+
+  async revokeSubject(subjectId: string, timestamp: number) {
+    const key = sha256(subjectId);
+    // Conditional writes preserve the latest cutoff across concurrent logouts.
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const record = await this.readEntity(this.identityTable, "revocation", key);
+      if (!record) {
+        if (await this.createEntity(this.identityTable, {PartitionKey:"revocation",RowKey:key,revokedBefore:String(timestamp)})) return;
+        continue;
+      }
+      const current = Number(record.entity.revokedBefore);
+      if (!Number.isSafeInteger(current) || current <= 0) throw new HttpError(503, "Invalid revocation record.");
+      if (current >= timestamp) return;
+      const response = await this.request(this.entityPath(this.identityTable,"revocation",key), {
+        method:"PUT",headers:{"If-Match":record.etag},body:JSON.stringify({PartitionKey:"revocation",RowKey:key,revokedBefore:String(timestamp)})
+      });
+      if (response.ok) return;
+      if (response.status !== 412 && response.status !== 404) throw new HttpError(503,"Unable to revoke Academy sessions.");
+    }
+    throw new HttpError(503,"Concurrent session revocation did not complete.");
+  }
+
   async resolveSubject(identity: VerifiedOidcIdentity) {
     const providerKeyHash = sha256(`${identity.issuer}|${identity.tenantId}|${identity.objectId}`);
     const existing = await this.readEntity(this.identityTable, "entra", providerKeyHash);
@@ -515,6 +555,7 @@ export class EntraOidcClient implements OidcClient {
       code_challenge: transaction.codeChallenge,
       code_challenge_method: "S256"
     }).toString();
+    if (transaction.silent) url.searchParams.set("prompt", "none");
     return url.toString();
   }
 
@@ -572,6 +613,7 @@ export class EntraOidcClient implements OidcClient {
       tenantId,
       objectId,
       providerSubject: typeof payload.sub === "string" ? payload.sub : undefined,
+      authenticationTime: typeof payload.auth_time === "number" && Number.isSafeInteger(payload.auth_time) && payload.auth_time > 0 && payload.auth_time * 1000 <= Date.now() + 60_000 ? payload.auth_time * 1000 : undefined,
       displayName: typeof payload.name === "string" ? payload.name : "",
       email: typeof payload.preferred_username === "string"
         ? payload.preferred_username
@@ -582,6 +624,10 @@ export class EntraOidcClient implements OidcClient {
   }
 }
 
+export class SilentInteractionRequired extends Error {
+  constructor(public readonly returnTo: string) { super("Interactive authentication required."); }
+}
+
 export class IdentityBffService {
   constructor(
     private readonly config: IdentityBffConfig,
@@ -590,7 +636,7 @@ export class IdentityBffService {
     private readonly now: () => Date = () => new Date()
   ) {}
 
-  async startLogin(returnToInput?: string | null) {
+  async startLogin(returnToInput?: string | null, silent = false) {
     const now = this.now();
     const state = base64Url(randomBytes(32));
     const nonce = base64Url(randomBytes(32));
@@ -604,6 +650,7 @@ export class IdentityBffService {
       redirectUri: this.config.redirectUri,
       publicOrigin: this.config.publicOrigin,
       returnTo: normalizeReturnTo(returnToInput, this.config.publicOrigin),
+      silent: silent && this.config.silentBootstrap === true,
       createdAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + this.config.transactionTtlMinutes * 60_000).toISOString(),
       correlationId: randomUUID()
@@ -623,7 +670,15 @@ export class IdentityBffService {
     if (transaction.publicOrigin !== this.config.publicOrigin || transaction.redirectUri !== this.config.redirectUri) {
       throw new HttpError(400, "Authorization transaction does not match this application boundary.");
     }
-    if (input.error) throw new HttpError(401, "Microsoft Entra did not complete authentication.");
+    if (input.error) {
+      if (transaction.silent && ["login_required","interaction_required","consent_required","account_selection_required"].includes(input.error)) {
+        const target = new URL(transaction.returnTo, this.config.publicOrigin);
+        target.searchParams.set("swa_sso", "interaction_required");
+        // A typed error avoids returning an optional session in successful callbacks.
+        throw new SilentInteractionRequired(target.pathname + target.search + target.hash);
+      }
+      throw new HttpError(401, "Microsoft Entra did not complete authentication.");
+    }
     const code = input.code?.trim();
     if (!code) throw new HttpError(400, "Authorization callback is missing a code.");
 
@@ -632,6 +687,17 @@ export class IdentityBffService {
       throw new HttpError(403, "Identity tenant is not permitted for this rollout.");
     }
     const subjectId = await this.store.resolveSubject(identity);
+    if (this.config.coordinatedLogout) {
+      const revokedBefore = await this.store.getRevokedBefore(subjectId);
+      if (Date.parse(transaction.createdAt) <= revokedBefore) throw new HttpError(401, "Authentication transaction predates coordinated sign-out.");
+      // Prevent silent re-establishment from an old Entra session after revocation.
+      // If the signed auth_time is absent, require an explicit sign-in instead.
+      if (transaction.silent && revokedBefore > 0 && (!identity.authenticationTime || identity.authenticationTime <= revokedBefore)) {
+        const target = new URL(transaction.returnTo, this.config.publicOrigin);
+        target.searchParams.set("swa_sso", "interaction_required");
+        throw new SilentInteractionRequired(target.pathname + target.search + target.hash);
+      }
+    }
     const now = this.now();
     const sessionId = base64Url(randomBytes(32));
     const csrfToken = base64Url(randomBytes(32));
@@ -645,7 +711,7 @@ export class IdentityBffService {
       displayName: identity.displayName,
       email: identity.email,
       roles: mapAcademyRoles(identity.roles),
-      createdAt: now.toISOString(),
+      createdAt: transaction.createdAt,
       expiresAt: new Date(now.getTime() + this.config.sessionTtlMinutes * 60_000).toISOString(),
       csrfToken,
       correlationId: transaction.correlationId,
@@ -662,7 +728,10 @@ export class IdentityBffService {
     const sessionHash = sha256(sessionId);
     const session = await this.store.getSession(this.config.propertyId, sessionHash);
     if (!session) return null;
-    if (!session.expiresAt || Date.parse(session.expiresAt) <= this.now().getTime()) {
+    const expiry = Date.parse(session.expiresAt);
+    const created = Date.parse(session.createdAt);
+    if (!Number.isFinite(expiry) || !Number.isFinite(created) || expiry <= this.now().getTime() ||
+      (this.config.coordinatedLogout && created <= await this.store.getRevokedBefore(session.subjectId))) {
       await this.store.deleteSession(this.config.propertyId, sessionHash);
       return null;
     }
@@ -677,13 +746,20 @@ export class IdentityBffService {
     };
   }
 
-  async logout(sessionId: string | undefined | null, csrfToken: string | undefined | null) {
+  async logout(sessionId: string | undefined | null, csrfToken: string | undefined | null, coordinated = false) {
     if (!sessionId) return;
     const sessionHash = sha256(sessionId);
     const session = await this.store.getSession(this.config.propertyId, sessionHash);
     if (!session) return;
     if (!csrfToken || !constantTimeTextEqual(session.csrfToken, csrfToken)) {
       throw new HttpError(403, "CSRF validation failed.");
+    }
+    if (coordinated) {
+      if (!this.config.coordinatedLogout) throw new HttpError(404, "Not found.");
+      // Do not allow an expired or previously revoked session to revoke newer sessions.
+      if (!Number.isFinite(Date.parse(session.expiresAt)) || Date.parse(session.expiresAt) <= this.now().getTime() ||
+          Date.parse(session.createdAt) <= await this.store.getRevokedBefore(session.subjectId)) throw new HttpError(401, "Session no longer active.");
+      await this.store.revokeSubject(session.subjectId, this.now().getTime());
     }
     await this.store.deleteSession(this.config.propertyId, sessionHash);
   }

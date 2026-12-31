@@ -94,10 +94,12 @@ export function AcademyWorkspace({ profile, role, courses, classes, jobs, applic
         <div className="aw-org"><span className="aw-dot" /> Microsoft-connected workspace</div>
         <nav className="aw-nav" aria-label="Workspace modules">
           {[...new Set(nav.map((item) => item.group))].map((group) => {
+            const showPublish = isStaff && group === "LEARNING DELIVERY" && "publish catalogue microsoft courses".includes(search.trim().toLowerCase());
             const items = visible.filter((item) => item.group === group);
-            if (!items.length) return null;
+            if (!items.length && !showPublish) return null;
             return <div className="aw-nav-group" key={group}>
               <p>{group}</p>
+              {showPublish && <a className="aw-nav-link" href="/?workspace=releases"><span aria-hidden="true" className="aw-nav-icon">↑</span><span>Publish catalogue</span></a>}
               {items.map((item) => <button key={item.id} type="button" className={view === item.id ? "aw-nav-link is-active" : "aw-nav-link"} aria-current={view === item.id ? "page" : undefined} onClick={() => openView(item.id)}><span aria-hidden="true" className="aw-nav-icon">{item.icon}</span><span>{item.label}</span></button>)}
             </div>;
           })}

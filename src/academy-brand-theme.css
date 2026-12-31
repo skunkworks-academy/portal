@@ -1,34 +1,37 @@
-/*
-  Skunkworks Academy Portal canonical brand-colour override.
-  Loaded after styles.css so the Portal keeps its layout/component architecture
-  while using the current Academy visual tokens.
-*/
+/* Canonical Group monochrome-first Portal roles. Preserve layout and status roles in styles.css. */
+@import "./assets/brand-colours.css";
 
 :root {
-  --swa-portal-theme-contract-version: "2026.09.08.3";
-  color-scheme: light;
-  --academy-bg: #ffffff;
-  --academy-bg-soft: #f7f9fc;
-  --academy-surface: #ffffff;
-  --academy-surface-subtle: rgba(255, 255, 255, .86);
-  --academy-surface-elevated: #ffffff;
-  --academy-text: #15171a;
-  --academy-muted: #5a6472;
-  --academy-muted-strong: #343a43;
-  --academy-line: #d8dee8;
-  --academy-line-soft: #e8ecf2;
-  --academy-accent: #1e6bd0;
-  --academy-accent-2: #03033a;
-  --academy-focus: #f24208;
-  --academy-nav-bg: rgba(255, 255, 255, .94);
-  --academy-nav-text: #15171a;
-  --academy-nav-muted: #5a6472;
-  --academy-nav-line: #d8dee8;
-  --academy-menu-surface: #ffffff;
-  --academy-pill-bg: rgba(3, 3, 58, .035);
-  --academy-pill-hover: rgba(30, 107, 208, .10);
+  --swa-portal-theme-contract-version: "2026.12.07.1";
+  --academy-bg: var(--sk-bg);
+  --academy-bg-soft: var(--sk-surface);
+  --academy-surface: var(--sk-layer);
+  --academy-surface-subtle: var(--sk-layer);
+  --academy-surface-elevated: var(--sk-bg);
+  --academy-text: var(--sk-text);
+  --academy-muted: var(--sk-muted);
+  --academy-muted-strong: var(--sk-text);
+  --academy-line: var(--sk-border);
+  --academy-line-soft: var(--sk-border);
+  --academy-control-border: var(--sk-control-border);
+  --academy-accent: var(--sk-action);
+  --academy-accent-2: var(--sk-text);
+  --academy-link: var(--sk-link);
+  --academy-action-hover: var(--sw-action-hover);
+  --academy-on-action: var(--sk-on-action);
+  --academy-focus: var(--sk-focus);
+  --academy-nav-bg: var(--sk-bg);
+  --academy-nav-text: var(--sk-text);
+  --academy-nav-muted: var(--sk-muted);
+  --academy-nav-line: var(--sk-border);
+  --academy-menu-surface: var(--sk-layer);
+  --academy-pill-bg: var(--sk-surface);
+  --academy-pill-hover: var(--sk-hover);
+  --academy-logo-light: var(--sw-logo-light);
+  --academy-logo-dark: var(--sw-logo-dark);
+  --academy-background: var(--academy-bg);
 
-  /* Backward-compatible Portal aliases. */
+  /* Compatibility aliases; functional blue is explicitly --academy-link. */
   --ink: var(--academy-text);
   --muted: var(--academy-muted);
   --line: var(--academy-line);
@@ -36,179 +39,24 @@
   --page: var(--academy-bg);
   --soft: var(--academy-bg-soft);
   --teal: var(--academy-accent);
-  --teal-strong: #1756a9;
-  --cyan: #1e6bd0;
-  --blue: #1e6bd0;
+  --teal-strong: var(--academy-action-hover);
+  --cyan: var(--academy-link);
+  --blue: var(--academy-link);
 }
 
-:root[data-theme="dark"],
-:root[data-swa-theme="dark"] {
-    color-scheme: dark;
-    --academy-bg: #05050b;
-    --academy-bg-soft: #03033a;
-    --academy-surface: #11111c;
-    --academy-surface-subtle: rgba(255, 255, 255, .06);
-    --academy-surface-elevated: #171728;
-    --academy-text: #f4f6fa;
-    --academy-muted: #c8d1df;
-    --academy-muted-strong: #e5e9f0;
-    --academy-line: rgba(216, 222, 232, .22);
-    --academy-line-soft: rgba(216, 222, 232, .14);
-    --academy-accent: #1e6bd0;
-    --academy-accent-2: #1756a9;
-    --academy-focus: #f24208;
-    --academy-nav-bg: rgba(5, 5, 11, .94);
-    --academy-nav-text: #f4f6fa;
-    --academy-nav-muted: #c8d1df;
-    --academy-nav-line: rgba(216, 222, 232, .22);
-    --academy-menu-surface: #11111c;
-    --academy-pill-bg: rgba(255, 255, 255, .055);
-    --academy-pill-hover: rgba(30, 107, 208, .18);
-
-    --teal: #1e6bd0;
-    --teal-strong: #1756a9;
-    --cyan: #8fbaff;
-    --blue: #8fbaff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-swa-theme="light"]) {
-    color-scheme: dark;
-    --academy-bg: #05050b;
-    --academy-bg-soft: #03033a;
-    --academy-surface: #11111c;
-    --academy-surface-subtle: rgba(255, 255, 255, .06);
-    --academy-surface-elevated: #171728;
-    --academy-text: #f4f6fa;
-    --academy-muted: #c8d1df;
-    --academy-muted-strong: #e5e9f0;
-    --academy-line: rgba(216, 222, 232, .22);
-    --academy-line-soft: rgba(216, 222, 232, .14);
-    --academy-accent: #1e6bd0;
-    --academy-accent-2: #1756a9;
-    --academy-focus: #f24208;
-    --academy-nav-bg: rgba(5, 5, 11, .94);
-    --academy-nav-text: #f4f6fa;
-    --academy-nav-muted: #c8d1df;
-    --academy-nav-line: rgba(216, 222, 232, .22);
-    --academy-menu-surface: #11111c;
-    --academy-pill-bg: rgba(255, 255, 255, .055);
-    --academy-pill-hover: rgba(30, 107, 208, .18);
-
-    --teal: #1e6bd0;
-    --teal-strong: #1756a9;
-    --cyan: #8fbaff;
-    --blue: #8fbaff;
-  }
-}
-
-/* Shared Academy typography and colour semantics; portal layouts remain local. */
-:root {
-  --sk-font-display: "Inter", "Arial Black", "Segoe UI", sans-serif;
-  --sk-font-sans: "Open Sans", system-ui, sans-serif;
-  --sk-brand-blue: #1e6bd0;
-  --sk-brand-blue-hover: #1756a9;
-  --sk-focus: #f24208;
-  --sk-bg: var(--academy-bg);
-  --sk-layer-01: var(--academy-surface);
-  --sk-layer-02: var(--academy-bg-soft);
-  --sk-text-primary: var(--academy-text);
-  --sk-text-secondary: var(--academy-muted);
-  --sk-border-subtle: var(--academy-line);
-  --sk-interactive: var(--academy-accent);
-  --sk-link: var(--academy-accent-2);
-  --surface: var(--academy-surface);
-  --surface-2: var(--academy-bg-soft);
-  --text: var(--academy-text);
-  --text-primary: var(--academy-text);
-  --text-soft: var(--academy-muted-strong);
-  --bg: var(--academy-bg);
-  --accent: var(--academy-accent);
-  --focus: var(--academy-focus);
-}
-
-body { font-family: var(--sk-font-sans); }
-h1, h2, h3, .brand { font-family: var(--sk-font-display); }
-
-/* Avoid a second visual language for Academy navigation and form surfaces. */
-.top, .portal-page, .portal-main { color: var(--academy-text); }
-.links a, .links .nav-user, .links .nav-action { color: var(--academy-nav-text); }
-input, select, textarea { color: var(--academy-text); background: var(--academy-surface-elevated); border-color: var(--academy-line); }
-
-body {
-  background:
-    radial-gradient(circle at top left, rgba(30, 107, 208, .16), transparent 34rem),
-    radial-gradient(circle at top right, rgba(242, 66, 8, .045), transparent 32rem),
-    var(--academy-bg);
-}
-
-/* Primary actions use Skunk Blue; Signal Orange remains a focus/emphasis colour. */
-button,
-.button.primary,
-.btn.primary,
-.primary-button,
-.cta-primary {
+body { background: var(--sk-bg); color: var(--sk-text); }
+button, .button.primary, .btn.primary, .primary-button, .cta-primary {
   border-color: var(--academy-accent);
   background: var(--academy-accent);
-  color: #ffffff;
+  color: var(--academy-on-action);
 }
-
-button:hover,
-.button.primary:hover,
-.btn.primary:hover,
-.primary-button:hover,
-.cta-primary:hover {
-  border-color: #1756a9;
-  background: #1756a9;
+button:hover, .button.primary:hover, .btn.primary:hover, .primary-button:hover, .cta-primary:hover {
+  border-color: var(--academy-action-hover);
+  background: var(--academy-action-hover);
 }
-
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-summary:focus-visible,
-[tabindex]:focus-visible {
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
   outline: 3px solid var(--academy-focus);
   outline-offset: 3px;
 }
-
-::selection {
-  background: rgba(30, 107, 208, .25);
-  color: inherit;
-}
-
-/* Explicit light selection must win even on dark operating systems. */
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="light"], :root[data-swa-theme="light"] {
-    color-scheme: light;
-    --academy-bg: #ffffff;
-    --academy-bg-soft: #f7f9fc;
-    --academy-surface: #ffffff;
-    --academy-surface-subtle: rgba(255,255,255,.86);
-    --academy-surface-elevated: #ffffff;
-    --academy-text: #15171a;
-    --academy-muted: #5a6472;
-    --academy-muted-strong: #343a43;
-    --academy-line: #d8dee8;
-    --academy-line-soft: #e8ecf2;
-    --academy-accent: #1e6bd0;
-    --academy-accent-2: #03033a;
-    --academy-focus: #f24208;
-    --academy-nav-bg: rgba(255,255,255,.94);
-    --academy-nav-text: #15171a;
-    --academy-nav-muted: #5a6472;
-    --academy-nav-line: #d8dee8;
-    --academy-menu-surface: #ffffff;
-    --academy-pill-bg: rgba(3,3,58,.035);
-    --academy-pill-hover: rgba(30,107,208,.10);
-    --teal: #1e6bd0;
-    --teal-strong: #1756a9;
-    --cyan: #1e6bd0;
-    --blue: #1e6bd0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
-}
+::selection { background: var(--sk-hover); color: var(--academy-text); }
