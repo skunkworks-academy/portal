@@ -84,7 +84,7 @@ describe("Skunky activation guard", () => {
     const result = verify(valid(), ["--endpoint", "https://private-secret@academy-ai.openai.azure.com/"]);
     expect(result.status).toBe(1); expect(result.output).not.toContain("private-secret");
   }, 20_000);
-  it("keeps the workflow's secret restoration after code deployment and guarded live health", () => {
+  it("enforces disabled Skunkie provider until a reviewed activation gate is deployed", () => {
     const workflow = readFileSync(resolve(repo, ".github/workflows/deploy-azure-function.yml"), "utf8");
     const pause = workflow.indexOf("- name: Keep Skunky disabled");
     const deploy = workflow.indexOf("- name: Deploy Function package");
