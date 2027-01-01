@@ -2,12 +2,13 @@ import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } 
 import { config } from "./config.js";
 import {coursePublicationSnapshot} from "./coursePublication.js";
 import { requireAdmin, requireStudent } from "./auth.js";
-import { corsHeaders, failure, HttpError, json, readJson } from "./http.js";
+import { corsHeaders, failure, HttpError, json, readJson, privateJson, privateFailure } from "./http.js";
 import {
   listAdminEnrolments,
   listAdminSubscriptions,
   listMyEnrolments,
   resolveCourseAccess,
+  verifyCourseEntitlement,
   submitAnonymousEnrolment,
   submitAuthenticatedEnrolment,
   updateAdminEnrolment,
@@ -78,6 +79,23 @@ app.http("courseAccess", {
       jsonBody: result
     };
   })
+});
+
+/** Existing persisted entitlement verification; never delegates to the mutating access resolver. */
+app.http("verifyCourseEntitlement", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "course-entitlement",
+  handler: async (request, context) => {
+    try {
+      const principal = await requireStudent(request);
+      return privateJson(request, await verifyCourseEntitlement(request.query.get("courseId"), principal));
+    } catch (error) {
+      // Keep authentication and provider failures non-cacheable, without leaking records.
+      context.error("Course entitlement verification failed", error instanceof HttpError ? error.status : 500);
+      return privateFailure(request, error);
+    }
+  }
 });
 
 app.http("staffCourseEnrolments", {
