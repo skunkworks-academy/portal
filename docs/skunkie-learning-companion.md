@@ -33,16 +33,27 @@ Request shape:
   "context": {
     "title": "Current page title",
     "heading": "Current H1",
-    "path": "/course/path"
+    "path": "/course/path",
+    "courseId": "selected enrolled LMS course ID"
   }
 }
 ```
 
+The client lists real published LMS courses and intersects them with the signed-in learner's real active/completed enrolments. Selecting a course does not send a chat request. On chat, the backend checks the existing per-course entitlement resolver, verifies its learner object and tenant against the authenticated principal, and then calls the shared Cosmos-backed LMS lesson-list function. Both checks complete before AI allowance reservation.
+
 Response shape:
 
 ```json
-{ "reply": "..." }
+{
+  "reply": "...",
+  "sources": [
+    { "kind": "course", "courseId": "...", "id": "...", "title": "..." },
+    { "kind": "lesson", "courseId": "...", "id": "...", "title": "...", "mediaType": "pdf" }
+  ]
+}
 ```
+
+Course grounding is limited to the published course description and authorised lesson IDs, titles and media types. The current LMS learner route does not retrieve private PDF/video bodies. Skunkie must identify this limit when a question needs lesson details, and source references point only to the metadata used in the prompt. No client-supplied course, tenant or learner identity is trusted.
 
 ## Required Azure settings
 
@@ -73,3 +84,15 @@ The API key must never be exposed through Vite, browser JavaScript, HTML, or rep
 4. Add streaming responses and optional speech input/output.
 5. Add telemetry for latency, failure rate, helpfulness, course-context coverage, and token cost without logging raw private learner conversations by default.
 6. Reuse the component contract across self-paced course surfaces and other Academy properties through the shared platform shell.
+
+## Faculty tutors
+
+The Academy faculty links use a single tutor query parameter with the values skunky, astrix, zero or xefinia. Each link opens the selected tutor after Microsoft sign-in and onboarding. No link starts the microphone, reads an introduction or requests inference. Jobs keeps its own guide. Student eligibility and monthly allowance apply across all tutor choices.
+
+The authenticated status endpoint advertises supported tutor IDs in tutors. An older or unconfigured API cannot enable a specialist. Chat accepts an optional context.tutor, defaults to Skunky and returns the selected ID when specified. The API chooses its own teaching instructions. Specialists receive the question and their own recent conversation without portal headings or paths. Drafts and transcripts live in memory for the current account and tenant. A page reload clears them.
+
+Speech is optional and device-dependent. The browser selects from matching voices with a preference for local synthesis. Pitch and speed vary by tutor. Xefinia’s speech language controls recognition and playback, independently of the language requested in chat. It does not translate text or assess pronunciation. All tutor introductions use English, regardless of the language selected for replies.
+
+Astrix teaches voice and networking, including Asterisk PBX. Earlier links with tutor=asterisk open Astrix. The portal sends the canonical ID astrix. When the chat opens, the orange robot waves for one cycle unless motion is reduced. The still portrait is used after the wave, on a hidden tab or if the animation cannot load.
+
+For release, verify the protected API and portal build before enabling the public links. Check each link signed out, then as a Student, confirm the tutor, switch twice and inspect draft isolation. Confirm the Jobs guide remains separate. With audio enabled, check introduction playback and stop on switch on the target device. If a rollback is needed, remove the public links first.

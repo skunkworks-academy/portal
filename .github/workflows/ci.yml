@@ -86,6 +86,19 @@ jobs:
           set -o pipefail
           (npm run build && npm run build:api) 2>&1 | tee build-output.log
 
+      - name: Build isolated entitlement staging artifact
+        if: github.event_name == 'pull_request'
+        run: node scripts/package-entitlement-stage.mjs
+
+      - name: Upload isolated entitlement staging artifact
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: academy-entitlement-stage-package
+          path: entitlement-stage-package/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Assert non-reserved Azure Functions route namespace
         shell: bash
         run: |

@@ -1,0 +1,42 @@
+/* Portal compatibility aliases. Group source: d38846f13d5759efa0a51406208cb8aabc1aa842. */
+@import "./group-token-adapter.css";
+
+:root {
+  /* Existing fixed palette identifiers retain their published values. */
+  --sw-ink-navy: var(--sk-group-ink-navy);
+  --sw-skunk-blue: var(--sk-group-skunk-blue);
+  --sw-signal-orange: var(--sk-group-signal-orange);
+  --sw-white: var(--sk-group-white);
+  --sw-off-white: var(--sk-group-off-white);
+  --sw-graphite: var(--sk-group-graphite);
+  --sw-steel-gray: var(--sk-group-steel-gray);
+  --sw-slate-text: var(--sk-group-slate-text);
+  --sw-skunk-blue-hover: #1756A9;
+  --sw-blue-on-dark: #8FBAFF;
+  /* Structural roles are neutral; named legacy primitives are not structural roles. */
+  --sw-dark-canvas: var(--sk-group-carbon);
+  --sw-dark-surface: var(--sk-group-charcoal);
+  --sw-dark-text: #f5f5f5;
+  --sw-dark-muted: #b8b8b8;
+  --sw-background: var(--sk-bg);
+  --sw-surface: var(--sk-surface);
+  --sw-text-primary: var(--sk-text);
+  --sw-text-secondary: var(--sk-muted);
+  --sw-action-primary: var(--sk-action);
+  --sw-on-action: var(--sk-on-action);
+  --sw-action-hover: color-mix(in srgb, var(--sk-action) 85%, var(--sk-bg));
+  --sw-focus-ring: var(--sk-focus);
+  --sw-accent-readable: var(--sk-link);
+  --sw-logo-light: inline-block;
+  --sw-logo-dark: none;
+}
+:root[data-theme='dark'], :root:not([data-theme='light']):not([data-theme='dark'])[data-swa-theme='dark'] {
+  --sw-logo-light: none;
+  --sw-logo-dark: inline-block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']):not([data-swa-theme='light']) {
+    --sw-logo-light: none;
+    --sw-logo-dark: inline-block;
+  }
+}

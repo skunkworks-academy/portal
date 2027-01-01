@@ -1,14 +1,10 @@
-const rawBase = process.env.IDENTITY_BFF_STAGING_URL || process.argv[2] || "https://portal.skunkworksacademy.com";
-const base = new URL(rawBase);
-if (base.protocol !== "https:") throw new Error("Identity BFF staging must use HTTPS");
-base.pathname = "/";
-base.search = "";
-base.hash = "";
+import { validateStagingTargets } from "./identity-staging-target.mjs";
 
+const { base, apiBase } = validateStagingTargets(
+  process.env.IDENTITY_BFF_STAGING_URL || process.argv[2],
+  process.env.IDENTITY_BFF_DIRECT_API_URL
+);
 const expectedOrigin = base.origin;
-const apiBase = process.env.IDENTITY_BFF_DIRECT_API_URL
-  ? new URL(process.env.IDENTITY_BFF_DIRECT_API_URL)
-  : null;
 
 function sameOrigin(pathname) {
   return new URL(pathname, expectedOrigin);
@@ -47,6 +43,19 @@ async function main() {
     throw new Error("/session leaked provider/session secrets");
   }
   record("same-origin anonymous session", "minimal anonymous view with no-store/private caching");
+
+  const forgedEdge = await request("/session", {
+    headers: {
+      "X-SWA-Edge-Secret": "rejected-client-supplied-value",
+      "X-Forwarded-Host": "untrusted.invalid",
+      "X-Forwarded-Proto": "http"
+    }
+  });
+  if (forgedEdge.status !== 200 || (await forgedEdge.json())?.authenticated !== false) {
+    throw new Error("Trusted edge must overwrite untrusted client forwarding and edge headers.");
+  }
+  requireHeader(forgedEdge, "cache-control", "no-store");
+  record("forwarding header overwrite", "client-supplied edge and forwarding headers do not determine origin authority");
 
   const login = await request("/auth/login?returnTo=%2F");
   if (![302, 303].includes(login.status)) {
@@ -100,7 +109,10 @@ async function main() {
 
   if (apiBase) {
     const direct = new URL("/api/session", apiBase);
-    const directResponse = await fetch(direct, { redirect: "manual" });
+    const directResponse = await fetch(direct, { redirect: "manual", headers: {
+      "X-Forwarded-Host": base.host, "X-Forwarded-Proto": "https",
+      "X-SWA-Edge-Secret": "rejected-client-supplied-value"
+    } });
     if (directResponse.status !== 421) {
       throw new Error(`Direct API host must not be accepted as browser session authority; got HTTP ${directResponse.status}`);
     }

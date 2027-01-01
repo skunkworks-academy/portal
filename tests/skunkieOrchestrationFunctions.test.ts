@@ -14,7 +14,7 @@ beforeEach(() => {
   mocks.user.mockResolvedValue({ subject: "verified-learner", tenantId: home, roles: [], name: "Synthetic", email: "synthetic@example.invalid" });
   mocks.context.mockResolvedValue({ courses: [] }); mocks.assess.mockResolvedValue({ id: "saved" });
 });
-describe("Skunkie API identity and availability boundary", () => {
+describe("Skunky API identity and availability boundary", () => {
   it("guards every new route with verified Microsoft authentication before storage", async () => {
     mocks.user.mockRejectedValue(new HttpError(401, "Invalid Microsoft access token."));
     for (const spec of mocks.routes.values()) expect((await spec.handler(request())).status).toBe(401);
@@ -37,5 +37,16 @@ describe("Skunkie API identity and availability boundary", () => {
     mocks.context.mockRejectedValue(Error("private infrastructure details"));
     const result = await mocks.routes.get("skunkieLearningContext").handler(request());
     expect(result.status).toBe(503); expect(result.body).not.toContain("private infrastructure");
+  });
+});
+
+describe("Africa learner orchestration admission", () => {
+  it("allows a verified tenant-qualified learner without promoting them to staff", async () => {
+    const africa = "972e8de4-e365-43a3-99ec-c86a0cc249e8";
+    const subject = africa + ":aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    mocks.user.mockResolvedValue({ subject, tenantId: africa, roles: [], name: "Synthetic", email: "synthetic@example.invalid" });
+    const result = await mocks.routes.get("skunkieLearningContext").handler(request());
+    expect(result.status).toBe(200);
+    expect(mocks.context.mock.calls[0][0]).toMatchObject({ role: "student", principal: { subject, tenantId: africa } });
   });
 });

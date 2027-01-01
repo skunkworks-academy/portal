@@ -2,6 +2,7 @@ import { ClientSecretCredential } from "@azure/identity";
 import { randomUUID } from "node:crypto";
 import type { Principal } from "./auth.js";
 import { config, requireSettings } from "./config.js";
+import { assertReadOnlyGraph } from "./entitlementStageConfig.js";
 import { HttpError } from "./http.js";
 
 import {publishedCourseCatalog, isCoursePublished} from "./coursePublication.js";
@@ -223,6 +224,52 @@ export async function resolveCourseAccess(courseIdValue: unknown, principal: Pri
   throw new HttpError(403, `Enrolment status ${record.status} does not grant course access.`);
 }
 
+/**
+ * Acceptance-only check: inspect an existing grant without binding identities,
+ * activating/suspending enrolments, writing audit rows or returning content.
+ * The stricter check intentionally excludes unbound or ambiguous legacy records.
+ */
+export async function verifyCourseEntitlement(courseIdValue: unknown, principal: Principal) {
+  const course = requireCourse(courseIdValue);
+  const email = normalizeEmail(principal.email);
+  const tenantId = principal.tenantId?.toLowerCase();
+  if (!principal.directoryObjectId || !principal.subject || !tenantId || !email) {
+    throw new HttpError(403, "Existing learner entitlement could not be verified.");
+  }
+
+  let matches: EnrolmentRecord[];
+  try {
+    matches = (await allItems("CourseEnrollments")).map(toEnrolment).filter(record =>
+      record.courseId === course.id &&
+      record.learnerObjectId === principal.subject &&
+      record.learnerTenantId.toLowerCase() === tenantId
+    );
+  } catch {
+    throw new HttpError(503, "Entitlement verification unavailable.");
+  }
+
+  const record = matches.length === 1 ? matches[0] : undefined;
+  if (!record || record.learnerEmail !== email ||
+      !["Active", "Completed"].includes(record.status) ||
+      !(record.entitlementId || record.paymentTransactionId)) {
+    throw new HttpError(403, "Existing learner entitlement could not be verified.");
+  }
+
+  let grants: EntitlementRecord[];
+  try {
+    grants = (await allItems("Entitlements")).map(toEntitlement)
+      .filter(entitlement => entitlementGrantsCourse(entitlement, record));
+  } catch {
+    throw new HttpError(503, "Entitlement verification unavailable.");
+  }
+
+  // No identity-only, pending, unrelated, duplicate or expired grant is accepted.
+  if (grants.length !== 1) {
+    throw new HttpError(403, "Existing learner entitlement could not be verified.");
+  }
+  return { verified: true, courseId: course.id, readOnly: true };
+}
+
 export async function listAdminEnrolments(filters: { courseId?: string; status?: string; email?: string }) {
   const courseId = clean(filters.courseId).toUpperCase();
   const status = clean(filters.status).toLowerCase();
@@ -425,6 +472,7 @@ function allowedResponse(record: EnrolmentRecord, principal: Principal) {
     allowed: true,
     courseId: record.courseId,
     learnerId: principal.subject,
+    learnerTenantId: record.learnerTenantId,
     enrolmentId: record.id,
     enrolmentStatus: "active",
     returnUrl: record.returnUrl || undefined
@@ -495,15 +543,21 @@ function now() {
 }
 
 async function graph<T>(pathOrUrl: string, init: RequestInit = {}): Promise<T> {
-  requireSettings(["graphTenantId", "apiClientId", "apiClientSecret", "sharePointHostname", "sharePointSitePath"]);
-  credential ??= new ClientSecretCredential(config.graphTenantId, config.apiClientId, config.apiClientSecret);
+  const staging = process.env.ENTITLEMENT_STAGE_ONLY === "true";
+  requireSettings(["graphTenantId", "apiClientId", "sharePointHostname", "sharePointSitePath"]);
+  if (!staging) requireSettings(["apiClientSecret"]);
+  const clientId = staging ? process.env.ENTITLEMENT_STAGE_GRAPH_CLIENT_ID : config.apiClientId;
+  const secret = staging ? process.env.ENTITLEMENT_STAGE_GRAPH_CLIENT_SECRET : config.apiClientSecret;
+  if (!clientId || !secret) throw new HttpError(503, "Entitlement provider unavailable.");
+  const url = pathOrUrl.startsWith("https://") ? pathOrUrl : `${graphRoot}${pathOrUrl}`;
+  if (staging) assertReadOnlyGraph(url, init);
+  credential ??= new ClientSecretCredential(config.graphTenantId, clientId, secret);
   const token = await credential.getToken("https://graph.microsoft.com/.default");
   if (!token) throw new HttpError(500, "Unable to acquire Microsoft Graph token.");
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token.token}`);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const url = pathOrUrl.startsWith("https://") ? pathOrUrl : `${graphRoot}${pathOrUrl}`;
-  const response = await fetch(url, { ...init, headers });
+  const response = await fetch(url, staging ? { ...init, headers, redirect: "error" } : { ...init, headers });
   if (!response.ok) throw new HttpError(response.status, await response.text());
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

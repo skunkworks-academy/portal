@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import {
   app,
   type Cookie,
@@ -12,7 +13,8 @@ import {
   EntraOidcClient,
   IdentityBffService,
   loadIdentityBffConfig,
-  readSessionCookie
+  readSessionCookie,
+  SilentInteractionRequired
 } from "./identityBff.js";
 import {
   browserBindingForState,
@@ -47,6 +49,11 @@ function assertPublicBoundary(request: HttpRequest) {
     throw new HttpError(421, "Untrusted identity ingress.");
   }
   const expected = new URL(identityConfig.publicOrigin);
+  if (identityConfig.edgeSecret) {
+    const supplied = Buffer.from(request.headers.get("x-swa-edge-secret") || "");
+    const expectedSecret = Buffer.from(identityConfig.edgeSecret);
+    if (supplied.length !== expectedSecret.length || !timingSafeEqual(supplied, expectedSecret)) throw new HttpError(421, "Request did not arrive through the trusted identity edge.");
+  }
   const forwardedHost = firstForwardedValue(request.headers.get("x-forwarded-host"));
   const requestHost = forwardedHost || request.headers.get("host") || "";
   if (requestHost.toLowerCase() !== expected.host.toLowerCase()) {
@@ -145,7 +152,7 @@ app.http("identityBffLogin", {
   route: "auth/login",
   handler: async (request, context) => handle(context, async () => {
     assertPublicBoundary(request);
-    const result = await service().startLogin(request.query.get("returnTo"));
+    const result = await service().startLogin(request.query.get("returnTo"), request.query.get("mode") === "silent");
     const state = new URL(result.location).searchParams.get("state");
     if (!state) throw new HttpError(500, "Identity provider authorization request did not contain state.");
     const binding = browserBindingForState(state, identityConfig.encryptionKey);
@@ -189,6 +196,7 @@ app.http("identityBffCallback", {
         headers: noStoreHeaders({ Location: result.returnTo })
       } satisfies HttpResponseInit;
     } catch (error) {
+      if (error instanceof SilentInteractionRequired) return {status:302,cookies:[clearBinding],headers:noStoreHeaders({Location:error.returnTo})};
       logRejected(context, error);
       return safeFailure(error, [clearBinding]);
     }
@@ -230,5 +238,21 @@ app.http("identityBffLogout", {
       cookies: [sessionCookie("", 0)],
       headers: noStoreHeaders()
     };
+  })
+});
+
+app.http("identityBffCoordinatedLogout", {
+  methods: ["POST"],
+  authLevel: "anonymous",
+  route: "auth/logout-all",
+  handler: async (request, context) => handle(context, async () => {
+    assertSameOriginWrite(request);
+    if (!identityConfig.coordinatedLogout) throw new HttpError(404, "Not found.");
+    const sessionId = readSessionCookie(request.headers.get("cookie"));
+    if (!sessionId || !await service().sessionView(sessionId)) throw new HttpError(401,"Active session required.");
+    await service().logout(sessionId, request.headers.get("x-csrf-token"), true);
+    // The caller performs a top-level Entra logout after confirmed server revocation.
+    const endpoint = new URL("https://login.microsoftonline.com/" + identityConfig.tenantId + "/oauth2/v2.0/logout");
+    return jsonNoStore({logoutUrl:endpoint.href},200,[sessionCookie("",0)]);
   })
 });

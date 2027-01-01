@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 
-const auth = vi.hoisted(() => ({ accounts: [] as any[], instance: { loginRedirect: vi.fn(), logoutRedirect: vi.fn() } }));
+const auth = vi.hoisted(() => ({ accounts: [] as any[], instance: { getActiveAccount: vi.fn(), loginRedirect: vi.fn(), logoutRedirect: vi.fn() } }));
 const api = vi.hoisted(() => ({ health: vi.fn(), jobs: vi.fn(), courses: vi.fn(), classes: vi.fn(), myProfile: vi.fn(), updateProfile: vi.fn(), myClasses: vi.fn(), registerClass: vi.fn() }));
 vi.mock("@azure/msal-react", () => ({ useMsal: () => auth }));
 vi.mock("../src/api", () => ({ portalApi: api }));
@@ -19,7 +19,7 @@ let host: HTMLDivElement; let root: Root;
 beforeEach(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks();
-  auth.accounts = [account("a")];
+  auth.accounts = [account("a")]; auth.instance.getActiveAccount.mockReturnValue(auth.accounts[0]);
   api.health.mockResolvedValue({ missingSettings: [] });
   for (const method of [api.jobs, api.courses, api.classes, api.myClasses]) method.mockResolvedValue([]);
   api.myProfile.mockImplementation(({ account }: any) => Promise.resolve(profile(account.homeAccountId)));
@@ -31,6 +31,7 @@ async function render() { await act(async () => { root.render(<App />); }); }
 describe("private workspace account boundary", () => {
   it("does not block external Microsoft accounts behind an unsupported private assessment service", async () => {
     auth.accounts = [{ ...account("external"), tenantId: "external-tenant", idTokenClaims: { tid: "external-tenant", oid: "external" } }];
+    auth.instance.getActiveAccount.mockReturnValue(auth.accounts[0]);
     await render();
     expect(host.querySelector('[data-testid="learner-gate"]')?.getAttribute("data-enabled")).toBe("false");
     expect(host.querySelector('[data-testid="private-records"]')?.textContent).toBe("external:");
@@ -40,7 +41,7 @@ describe("private workspace account boundary", () => {
     api.myProfile.mockImplementationOnce(() => new Promise(resolve => { finishProfile = resolve; }));
     api.myClasses.mockImplementationOnce(() => new Promise(resolve => { finishClasses = resolve; }));
     await render();
-    auth.accounts = [account("b")]; await render();
+    auth.accounts = [account("b")]; auth.instance.getActiveAccount.mockReturnValue(auth.accounts[0]); await render();
     expect(host.querySelector('[data-testid="private-records"]')?.textContent).toBe("b:");
     await act(async () => { finishProfile(null); finishClasses([{ classId: "a-private-class" }]); });
     expect(host.querySelector('[data-testid="private-records"]')?.textContent).toBe("b:");
