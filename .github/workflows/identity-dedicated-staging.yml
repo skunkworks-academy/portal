@@ -5,6 +5,8 @@ on:
       - 'api/identityBff*.ts'
       - 'scripts/identity-stage.sh'
       - 'scripts/verify-identity-bff-staging.mjs'
+      - 'scripts/identity-staging-target.mjs'
+      - 'tests/identityStagingTarget.test.ts'
       - '.github/workflows/identity-dedicated-staging.yml'
   workflow_dispatch:
     inputs:
@@ -29,7 +31,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx vitest run tests/identityBff.test.ts tests/entraContract.test.ts
+      - run: npx vitest run tests/identityBff.test.ts tests/entraContract.test.ts tests/identityStagingTarget.test.ts
       - run: npm run build:api
       - run: bash -n scripts/identity-stage.sh
       - name: Build identity-only Function package
