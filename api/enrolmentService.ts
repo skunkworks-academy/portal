@@ -2,6 +2,7 @@ import { ClientSecretCredential } from "@azure/identity";
 import { randomUUID } from "node:crypto";
 import type { Principal } from "./auth.js";
 import { config, requireSettings } from "./config.js";
+import { assertReadOnlyGraph } from "./entitlementStageConfig.js";
 import { HttpError } from "./http.js";
 
 import {publishedCourseCatalog, isCoursePublished} from "./coursePublication.js";
@@ -542,15 +543,21 @@ function now() {
 }
 
 async function graph<T>(pathOrUrl: string, init: RequestInit = {}): Promise<T> {
-  requireSettings(["graphTenantId", "apiClientId", "apiClientSecret", "sharePointHostname", "sharePointSitePath"]);
-  credential ??= new ClientSecretCredential(config.graphTenantId, config.apiClientId, config.apiClientSecret);
+  const staging = process.env.ENTITLEMENT_STAGE_ONLY === "true";
+  requireSettings(["graphTenantId", "apiClientId", "sharePointHostname", "sharePointSitePath"]);
+  if (!staging) requireSettings(["apiClientSecret"]);
+  const clientId = staging ? process.env.ENTITLEMENT_STAGE_GRAPH_CLIENT_ID : config.apiClientId;
+  const secret = staging ? process.env.ENTITLEMENT_STAGE_GRAPH_CLIENT_SECRET : config.apiClientSecret;
+  if (!clientId || !secret) throw new HttpError(503, "Entitlement provider unavailable.");
+  const url = pathOrUrl.startsWith("https://") ? pathOrUrl : `${graphRoot}${pathOrUrl}`;
+  if (staging) assertReadOnlyGraph(url, init);
+  credential ??= new ClientSecretCredential(config.graphTenantId, clientId, secret);
   const token = await credential.getToken("https://graph.microsoft.com/.default");
   if (!token) throw new HttpError(500, "Unable to acquire Microsoft Graph token.");
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token.token}`);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const url = pathOrUrl.startsWith("https://") ? pathOrUrl : `${graphRoot}${pathOrUrl}`;
-  const response = await fetch(url, { ...init, headers });
+  const response = await fetch(url, staging ? { ...init, headers, redirect: "error" } : { ...init, headers });
   if (!response.ok) throw new HttpError(response.status, await response.text());
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
