@@ -1,5 +1,6 @@
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import { config } from "./config.js";
+import "./courseEntitlementFunctions.js";
 import {coursePublicationSnapshot} from "./coursePublication.js";
 import { requireAdmin, requireStudent } from "./auth.js";
 import { corsHeaders, failure, HttpError, json, readJson } from "./http.js";

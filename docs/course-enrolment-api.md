@@ -119,6 +119,24 @@ Allowed response:
 
 Responses are `Cache-Control: no-store, private`. A missing account returns `401`; no valid enrolment or entitlement returns `403`; an unknown course returns `404`.
 
+### Verify an existing learner entitlement without mutations
+
+`GET /api/course-entitlement?courseId=GHP-DOM-101` requires the same verified,
+delegated Portal API bearer token as the learner access route. It returns
+`{ "verified": true, "courseId": "...", "readOnly": true }` only for exactly one
+existing active/completed enrolment bound to the verified tenant and subject,
+matching learner email and exactly one valid, scoped, linked entitlement.
+It returns 401 for unauthenticated callers, 403 for unverified grants (including
+unbound, pending, ambiguous, expired or unlinked/manual records), 404 for unknown
+or unpublished courses, and 503 for unavailable data. Manual or legacy grants
+are not invalidated by this check; their existing access resolver is unchanged.
+
+This is an acceptance/diagnostic endpoint, not a course-content access token.
+It uses only Graph GET reads, does not bind, activate, suspend or audit-write
+enrolments, does not return row IDs or personal data, and never grants content.
+Responses including errors are private and non-cacheable. Do not use
+`GET /api/course-access` or `GET /api/me/enrolments` for no-mutation acceptance.
+
 ### Query enrolments as Portal Staff or Admin
 
 ```http
