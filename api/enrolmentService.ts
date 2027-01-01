@@ -223,6 +223,52 @@ export async function resolveCourseAccess(courseIdValue: unknown, principal: Pri
   throw new HttpError(403, `Enrolment status ${record.status} does not grant course access.`);
 }
 
+/**
+ * Acceptance-only check: inspect an existing grant without binding identities,
+ * activating/suspending enrolments, writing audit rows or returning content.
+ * The stricter check intentionally excludes unbound or ambiguous legacy records.
+ */
+export async function verifyCourseEntitlement(courseIdValue: unknown, principal: Principal) {
+  const course = requireCourse(courseIdValue);
+  const email = normalizeEmail(principal.email);
+  const tenantId = principal.tenantId?.toLowerCase();
+  if (!principal.directoryObjectId || !principal.subject || !tenantId || !email) {
+    throw new HttpError(403, "Existing learner entitlement could not be verified.");
+  }
+
+  let matches: EnrolmentRecord[];
+  try {
+    matches = (await allItems("CourseEnrollments")).map(toEnrolment).filter(record =>
+      record.courseId === course.id &&
+      record.learnerObjectId === principal.subject &&
+      record.learnerTenantId.toLowerCase() === tenantId
+    );
+  } catch {
+    throw new HttpError(503, "Entitlement verification unavailable.");
+  }
+
+  const record = matches.length === 1 ? matches[0] : undefined;
+  if (!record || record.learnerEmail !== email ||
+      !["Active", "Completed"].includes(record.status) ||
+      !(record.entitlementId || record.paymentTransactionId)) {
+    throw new HttpError(403, "Existing learner entitlement could not be verified.");
+  }
+
+  let grants: EntitlementRecord[];
+  try {
+    grants = (await allItems("Entitlements")).map(toEntitlement)
+      .filter(entitlement => entitlementGrantsCourse(entitlement, record));
+  } catch {
+    throw new HttpError(503, "Entitlement verification unavailable.");
+  }
+
+  // No identity-only, pending, unrelated, duplicate or expired grant is accepted.
+  if (grants.length !== 1) {
+    throw new HttpError(403, "Existing learner entitlement could not be verified.");
+  }
+  return { verified: true, courseId: course.id, readOnly: true };
+}
+
 export async function listAdminEnrolments(filters: { courseId?: string; status?: string; email?: string }) {
   const courseId = clean(filters.courseId).toUpperCase();
   const status = clean(filters.status).toLowerCase();
