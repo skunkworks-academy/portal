@@ -14,6 +14,6 @@ describe("identity acceptance staging target guard", () => {
     for (const direct of ["https://func-swa-portal-prod.azurewebsites.net", "https://identity-staging-origin.invalid", "https://identity-staging-example.azurewebsites.net/path"]) {
       expect(() => validateStagingTargets(stage, direct)).toThrow();
     }
-    expect(validateStagingTargets(stage, "https://func-swa-identity-staging-pim5pfm3huo5e.azurewebsites.net").apiBase.hostname).toContain("identity-staging-");
+    expect(validateStagingTargets(stage, "https://func-swa-identity-staging-pim5pfm3huo5e.azurewebsites.net").apiBase?.hostname).toContain("identity-staging-");
   });
 });
